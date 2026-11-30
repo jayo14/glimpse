@@ -100,6 +100,16 @@ export const requestProcessing = async (req, res) => {
   }
 };
 
+export const listEvents = async (req, res) => {
+  try {
+    const events = await EventService.listEvents(req.user.id);
+    return res.status(200).json({ events });
+  } catch (error) {
+    logger.error(`listEvents controller error: ${error.message}`);
+    return res.status(500).json({ message: "Failed to load your events" });
+  }
+};
+
 export const getEvent = async (req, res) => {
   const { eventId } = req.params;
 

@@ -5,6 +5,7 @@ import {
   requestProcessing,
   addCollaborator,
   checkGateAccess,
+  listEvents,
   getEvent,
   getGallery,
   getStats,
@@ -16,6 +17,7 @@ const router = Router();
 
 router.post("/create", requireAuth, createEvent);
 router.post("/verify-access", requireAuth, checkGateAccess);
+router.get("/", requireAuth, listEvents);
 router.get("/:eventId", requireAuth, getEvent);
 router.get("/:eventId/gallery", requireAuth, getGallery);
 router.get("/:eventId/stats", requireAuth, getStats);

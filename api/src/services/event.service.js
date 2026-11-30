@@ -279,6 +279,41 @@ export const requestProcessing = async (userId, { eventId, photoId }) => {
 };
 
 /**
+ * Events the caller hosts or collaborates on, newest first. Used by the
+ * mobile album archive.
+ */
+export const listEvents = async (userId) => {
+  const events = await prisma.event.findMany({
+    where: {
+      OR: [
+        { hostId: userId },
+        { collaborators: { some: { photographerId: userId } } },
+      ],
+    },
+    orderBy: { createdAt: "desc" },
+    include: {
+      host: { select: { full_name: true } },
+      _count: { select: { photos: true, registrations: true } },
+    },
+  });
+
+  return Promise.all(
+    events.map(async (event) => ({
+      ...event,
+      hostName: event.host?.full_name ?? "Host",
+      host: undefined,
+      photoCount: event._count.photos,
+      guestCount: event._count.registrations,
+      _count: undefined,
+      coverUrl: event.coverImageUrl
+        ? await createPhotoUrl(event.coverImageUrl)
+        : null,
+      isHost: event.hostId === userId,
+    })),
+  );
+};
+
+/**
  * Event detail used by the guest landing page and host dashboard.
  */
 export const getEventDetails = async (userId, eventId) => {
