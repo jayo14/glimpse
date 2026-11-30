@@ -40,9 +40,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
     try {
       await ref.read(authProvider.notifier).login(email, password);
-      if (mounted && ref.read(authProvider).hasValue && ref.read(authProvider).value != null) {
-        context.go('/guest-setup');
-      }
+      if (mounted) _routeAfterAuth();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -50,6 +48,44 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         );
       }
     }
+  }
+
+  void _routeAfterAuth() {
+    final role = ref.read(authProvider).value?.role?.toUpperCase();
+    switch (role) {
+      case 'HOST':
+        context.go('/host-welcome');
+        break;
+      case 'PHOTOGRAPHER':
+        context.go('/photographer-welcome');
+        break;
+      case 'GUEST':
+        context.go('/guest-entry');
+        break;
+      default:
+        context.go('/role-selection');
+    }
+  }
+
+  Future<void> _handleGuest() async {
+    try {
+      await ref.read(authProvider.notifier).guestLogin();
+      if (mounted) context.go('/guest-entry');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  void _googleUnavailable() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Google sign-in is not configured on this build. Use email or guest access.'),
+      ),
+    );
   }
 
   @override
@@ -109,12 +145,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               SizedBox(height: 12.h(context)),
               GlimpseButton(
                 label: 'Continue with Google',
-                onPressed: () {},
+                onPressed: _googleUnavailable,
                 isPrimary: false,
               ),
               SizedBox(height: 12.h(context)),
               TextButton(
-                onPressed: () => context.go('/guest-entry'),
+                onPressed: authState.isLoading ? null : _handleGuest,
                 child: Text(
                   'Continue as Guest',
                   style: TextStyle(color: Colors.white.withValues(alpha: 0.38), fontSize: 13.sp(context)),

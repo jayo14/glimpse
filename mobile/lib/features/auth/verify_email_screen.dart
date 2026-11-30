@@ -31,8 +31,20 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
       await ref.read(authProvider.notifier).verifyEmail(widget.token);
       if (mounted) {
         setState(() => _isVerifying = false);
-        // Automatically go to app entry point since verifying logs them in
-        context.go('/guest-setup'); 
+        final role = ref.read(authProvider).value?.role?.toUpperCase();
+        switch (role) {
+          case 'HOST':
+            context.go('/host-welcome');
+            break;
+          case 'PHOTOGRAPHER':
+            context.go('/photographer-welcome');
+            break;
+          case 'GUEST':
+            context.go('/guest-entry');
+            break;
+          default:
+            context.go('/role-selection');
+        }
       }
     } catch (e) {
       if (mounted) {

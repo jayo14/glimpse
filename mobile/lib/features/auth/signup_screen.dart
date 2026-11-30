@@ -59,9 +59,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           );
           // Navigate to a verification screen or go back to login
           context.pop();
-        } else {
-          // If no confirmation required, they might be logged in automatically or need to login
-          context.go('/guest-setup');
+                  } else {
+          context.go('/role-selection');
         }
       }
     } catch (e) {
@@ -211,7 +210,13 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   // Google
                   GlimpseButton(
                     label: 'Continue with Google',
-                    onPressed: () {},
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Google sign-in is not configured on this build.'),
+                        ),
+                      );
+                    },
                     isPrimary: false,
                     icon: Image.network('https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg', width: 18, height: 18, errorBuilder: (c,e,s) => const SizedBox(width: 18, height: 18)),
                   ),

@@ -19,6 +19,18 @@ class AuthRepository {
     }
   }
 
+  Future<AuthResponse> guestLogin() async {
+    try {
+      final response = await _dio.post('/auth/guest');
+      return AuthResponse.fromJson(response.data);
+    } on DioException catch (e) {
+      if (e.response != null && e.response?.data != null) {
+        throw Exception(e.response?.data['message'] ?? 'Guest entry failed');
+      }
+      throw Exception('Network error or server unavailable');
+    }
+  }
+
   Future<AuthResponse> login(String email, String password) async {
     try {
       final response = await _dio.post('/auth/login', data: {

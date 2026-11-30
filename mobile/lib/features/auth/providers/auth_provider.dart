@@ -36,7 +36,7 @@ class AuthNotifier extends AsyncNotifier<UserModel?> {
 
   Future<void> googleSignIn(String idToken) async {
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    final result = await AsyncValue.guard(() async {
       final response = await _authRepository.googleSignIn(idToken);
       if (response.accessToken != null) {
         await SecureStorage.saveTokens(
@@ -46,11 +46,13 @@ class AuthNotifier extends AsyncNotifier<UserModel?> {
       }
       return response.user;
     });
+    state = result;
+    if (result.hasError) throw result.error!;
   }
 
   Future<void> login(String email, String password) async {
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    final result = await AsyncValue.guard(() async {
       final response = await _authRepository.login(email, password);
       if (response.accessToken != null) {
         await SecureStorage.saveTokens(
@@ -60,6 +62,24 @@ class AuthNotifier extends AsyncNotifier<UserModel?> {
       }
       return response.user;
     });
+    state = result;
+    if (result.hasError) throw result.error!;
+  }
+
+  Future<void> guestLogin() async {
+    state = const AsyncValue.loading();
+    final result = await AsyncValue.guard(() async {
+      final response = await _authRepository.guestLogin();
+      if (response.accessToken != null) {
+        await SecureStorage.saveTokens(
+          accessToken: response.accessToken!,
+          refreshToken: response.refreshToken,
+        );
+      }
+      return response.user;
+    });
+    state = result;
+    if (result.hasError) throw result.error!;
   }
 
   Future<bool> register(String email, String password) async {
@@ -102,10 +122,11 @@ class AuthNotifier extends AsyncNotifier<UserModel?> {
 
   Future<void> updateProfile(Map<String, dynamic> data) async {
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
-      final user = await _userRepository.updateProfile(data);
-      return user;
+    final result = await AsyncValue.guard(() async {
+      return await _userRepository.updateProfile(data);
     });
+    state = result;
+    if (result.hasError) throw result.error!;
   }
 
   Future<void> logout() async {
