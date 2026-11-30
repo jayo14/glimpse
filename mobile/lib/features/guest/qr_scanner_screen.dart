@@ -34,8 +34,30 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> with SingleTi
     if (_isProcessing) return;
     setState(() => _isProcessing = true);
 
+    // Host QR codes can be either a raw invite token or the generated join
+    // URL (…/event/join/<eventId>?inviteToken=<token>). Resolve both.
+    String? token = code;
+    String? eventId;
+    final uri = Uri.tryParse(code);
+    if (uri != null && uri.hasScheme) {
+      token = uri.queryParameters['inviteToken'] ?? uri.queryParameters['token'];
+      final segments = uri.pathSegments;
+      final joinIndex = segments.indexOf('join');
+      if (joinIndex >= 0 && joinIndex + 1 < segments.length) {
+        eventId = segments[joinIndex + 1];
+      }
+    }
+
+    if (token == null && eventId == null) {
+      setState(() => _isProcessing = false);
+      return;
+    }
+
     try {
-      await ref.read(guestProvider.notifier).verifyAccess(token: code);
+      await ref.read(guestProvider.notifier).verifyAccess(
+            eventId: eventId,
+            token: token,
+          );
       if (mounted) {
         context.go('/guest-name');
       }

@@ -1,22 +1,29 @@
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
+import 'providers/guest_provider.dart';
 import 'dart:math' as math;
 import 'dart:async';
 
-class FaceScanScreen extends StatefulWidget {
+class FaceScanScreen extends ConsumerStatefulWidget {
   const FaceScanScreen({super.key});
 
   @override
-  State<FaceScanScreen> createState() => _FaceScanScreenState();
+  ConsumerState<FaceScanScreen> createState() => _FaceScanScreenState();
 }
 
-class _FaceScanScreenState extends State<FaceScanScreen> with TickerProviderStateMixin {
+class _FaceScanScreenState extends ConsumerState<FaceScanScreen>
+    with TickerProviderStateMixin {
   double _progress = 0;
   bool _scanning = false;
   bool _done = false;
   bool _flash = false;
+  CameraController? _controller;
+  bool _cameraReady = false;
   late AnimationController _sweepController;
 
   @override
@@ -26,16 +33,74 @@ class _FaceScanScreenState extends State<FaceScanScreen> with TickerProviderStat
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     );
+    _initializeCamera();
+  }
+
+  Future<void> _initializeCamera() async {
+    final status = await Permission.camera.request();
+    if (!status.isGranted) return;
+
+    final cameras = await availableCameras();
+    if (cameras.isEmpty) return;
+
+    // Prefer the front camera for a selfie.
+    final camera = cameras.firstWhere(
+      (c) => c.lensDirection == CameraLensDirection.front,
+      orElse: () => cameras.first,
+    );
+
+    final controller = CameraController(
+      camera,
+      ResolutionPreset.high,
+      enableAudio: false,
+      imageFormatGroup: ImageFormatGroup.jpeg,
+    );
+
+    try {
+      await controller.initialize();
+      if (mounted) {
+        setState(() {
+          _controller = controller;
+          _cameraReady = true;
+        });
+      }
+    } catch (e) {
+      debugPrint('Selfie camera error: $e');
+      await controller.dispose();
+    }
   }
 
   @override
   void dispose() {
     _sweepController.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
-  void _handleShutter() {
+  Future<void> _handleShutter() async {
     if (_scanning || _done) return;
+
+    if (!_cameraReady || _controller == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Camera is not ready yet.')),
+      );
+      return;
+    }
+
+    try {
+      final shot = await _controller!.takePicture();
+      ref.read(guestProvider.notifier).setCapturedSelfie(shot.path);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not capture selfie: $e')),
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
+
     setState(() {
       _scanning = true;
     });
@@ -158,15 +223,37 @@ class _FaceScanScreenState extends State<FaceScanScreen> with TickerProviderStat
                   height: diameter,
                   child: Stack(
                     children: [
-                      // Simulated Camera feed (placeholder)
-                      Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.black.withValues(alpha: 0.5),
-                          image: const DecorationImage(
-                            image: NetworkImage('https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=400'),
-                            fit: BoxFit.cover,
-                          ),
+                      // Live front-camera feed
+                      ClipOval(
+                        child: SizedBox.expand(
+                          child: _cameraReady && _controller != null
+                              ? LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final preview = _controller!.value.previewSize;
+                                    final size = preview == null
+                                        ? constraints.biggest
+                                        : Size(preview.height, preview.width);
+                                    return FittedBox(
+                                      fit: BoxFit.cover,
+                                      clipBehavior: Clip.hardEdge,
+                                      child: SizedBox(
+                                        width: size.width,
+                                        height: size.height,
+                                        child: CameraPreview(_controller!),
+                                      ),
+                                    );
+                                  },
+                                )
+                              : Container(
+                                  color: Colors.black.withValues(alpha: 0.5),
+                                  child: Center(
+                                    child: Icon(
+                                      Icons.camera_alt_outlined,
+                                      color: Colors.white.withValues(alpha: 0.25),
+                                      size: 42,
+                                    ),
+                                  ),
+                                ),
                         ),
                       ),
                       // Inner vignette

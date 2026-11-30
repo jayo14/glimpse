@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/widgets/glimpse_button.dart';
+import 'providers/guest_provider.dart';
 import 'package:go_router/go_router.dart';
 
-class GuestEntryScreen extends StatefulWidget {
+class GuestEntryScreen extends ConsumerStatefulWidget {
   const GuestEntryScreen({super.key});
 
   @override
-  State<GuestEntryScreen> createState() => _GuestEntryScreenState();
+  ConsumerState<GuestEntryScreen> createState() => _GuestEntryScreenState();
 }
 
-class _GuestEntryScreenState extends State<GuestEntryScreen> {
+class _GuestEntryScreenState extends ConsumerState<GuestEntryScreen> {
   final TextEditingController _codeController = TextEditingController();
+  bool _verifying = false;
 
   void _handleInput(String val) {
     setState(() {
@@ -25,6 +28,26 @@ class _GuestEntryScreenState extends State<GuestEntryScreen> {
       _codeController.selection = TextSelection.fromPosition(
           TextPosition(offset: _codeController.text.length));
     });
+  }
+
+  Future<void> _submitCode() async {
+    if (_verifying) return;
+    final code = _codeController.text.trim();
+    if (code.length != 6) return;
+
+    setState(() => _verifying = true);
+    try {
+      await ref.read(guestProvider.notifier).verifyAccess(token: code);
+      if (mounted) context.go('/guest-name');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _verifying = false);
+    }
   }
 
   @override
@@ -115,7 +138,7 @@ class _GuestEntryScreenState extends State<GuestEntryScreen> {
                         ),
                         if (_codeController.text.length == 6)
                           GestureDetector(
-                            onTap: () => context.go('/guest-name'),
+                            onTap: _verifying ? null : _submitCode,
                             child: Container(
                               width: 34.h(context),
                               height: 34.h(context),
@@ -123,7 +146,15 @@ class _GuestEntryScreenState extends State<GuestEntryScreen> {
                                 color: Colors.white,
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(Icons.arrow_forward, color: Colors.black, size: 14),
+                              child: _verifying
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(8),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.black,
+                                      ),
+                                    )
+                                  : const Icon(Icons.arrow_forward, color: Colors.black, size: 14),
                             ),
                           ),
                       ],
@@ -235,7 +266,6 @@ class TicketPainter extends CustomPainter {
       canvas.drawCircle(Offset(px, h - 1), 2.5, perfBorderPaint);
     }
 
-    // Text (Simplified as CustomPainter doesn't handle rich text easily, but we can use TextPainter if needed)
     final textPainterGlimpse = TextPainter(
       text: TextSpan(
         text: 'Glimpse',
