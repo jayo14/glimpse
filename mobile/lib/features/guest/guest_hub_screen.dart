@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
 import 'package:go_router/go_router.dart';
+import '../auth/providers/auth_provider.dart';
 import 'providers/guest_provider.dart';
 
 class GuestHubScreen extends ConsumerStatefulWidget {
@@ -71,6 +72,17 @@ class _GuestHubScreenState extends ConsumerState<GuestHubScreen>
                 );
               },
               isDestructive: true,
+            ),
+            _buildSettingsOption(
+              context,
+              Icons.logout,
+              'Sign Out',
+              'Leave this session on this device',
+              () async {
+                Navigator.pop(context);
+                await ref.read(authProvider.notifier).logout();
+                if (context.mounted) context.go('/auth');
+              },
             ),
             _buildSettingsOption(
               context,

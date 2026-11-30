@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
+import '../auth/providers/auth_provider.dart';
 import 'models/event_model.dart';
 import 'providers/event_provider.dart';
 import 'dart:ui';
@@ -18,6 +19,40 @@ class PhotographerDashboard extends ConsumerStatefulWidget {
 class _PhotographerDashboardState
     extends ConsumerState<PhotographerDashboard> {
   EventStats? _stats;
+
+  void _showAccountMenu() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A1C),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined, color: Colors.white),
+              title: const Text('Past Events', style: TextStyle(color: Colors.white)),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                context.push('/album-archive');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.white),
+              title: const Text('Sign Out', style: TextStyle(color: Colors.white)),
+              onTap: () async {
+                Navigator.pop(sheetContext);
+                await ref.read(authProvider.notifier).logout();
+                if (context.mounted) context.go('/auth');
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -119,7 +154,7 @@ class _PhotographerDashboardState
           _buildCircleButton(
             context,
             Icons.more_horiz,
-            () => context.push('/album-archive'),
+            _showAccountMenu,
           ),
         ],
       ),
