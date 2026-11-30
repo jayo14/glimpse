@@ -39,7 +39,10 @@ class AuthNotifier extends AsyncNotifier<UserModel?> {
     state = await AsyncValue.guard(() async {
       final response = await _authRepository.googleSignIn(idToken);
       if (response.accessToken != null) {
-        await SecureStorage.saveTokens(accessToken: response.accessToken!);
+        await SecureStorage.saveTokens(
+          accessToken: response.accessToken!,
+          refreshToken: response.refreshToken,
+        );
       }
       return response.user;
     });
@@ -50,7 +53,10 @@ class AuthNotifier extends AsyncNotifier<UserModel?> {
     state = await AsyncValue.guard(() async {
       final response = await _authRepository.login(email, password);
       if (response.accessToken != null) {
-        await SecureStorage.saveTokens(accessToken: response.accessToken!);
+        await SecureStorage.saveTokens(
+          accessToken: response.accessToken!,
+          refreshToken: response.refreshToken,
+        );
       }
       return response.user;
     });
@@ -77,7 +83,10 @@ class AuthNotifier extends AsyncNotifier<UserModel?> {
     state = await AsyncValue.guard(() async {
       final response = await _authRepository.verifyEmail(token);
       if (response.accessToken != null) {
-        await SecureStorage.saveTokens(accessToken: response.accessToken!);
+        await SecureStorage.saveTokens(
+          accessToken: response.accessToken!,
+          refreshToken: response.refreshToken,
+        );
       }
       return response.user;
     });

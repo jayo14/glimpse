@@ -17,6 +17,7 @@ class AuthResponse {
   final String message;
   final UserModel? user;
   final String? accessToken;
+  final String? refreshToken;
   final bool emailConfirmationRequired;
 
   AuthResponse({
@@ -24,6 +25,7 @@ class AuthResponse {
     required this.message,
     this.user,
     this.accessToken,
+    this.refreshToken,
     this.emailConfirmationRequired = false,
   });
 
@@ -33,6 +35,7 @@ class AuthResponse {
       message: json['message'] ?? '',
       user: json['user'] != null ? UserModel.fromJson(json['user']) : null,
       accessToken: json['access_token'] as String?,
+      refreshToken: json['refresh_token'] as String?,
       emailConfirmationRequired: json['email_confirmation_required'] ?? false,
     );
   }
