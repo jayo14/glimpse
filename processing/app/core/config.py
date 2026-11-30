@@ -26,12 +26,21 @@ class Settings(BaseSettings):
     SUPABASE_S3_ENDPOINT_URL: str
     SUPABASE_S3_ACCESS_KEY_ID: str
     SUPABASE_S3_SECRET_ACCESS_KEY: str
-    STORAGE_BUCKET_NAME: str = "event-photos"
+    STORAGE_BUCKET_NAME: str = "event-uploads"
 
     # ML Inference Settings
     FACE_SIMILARITY_THRESHOLD: float = 0.35
     FACE_DETECTION_THRESHOLD: float = 0.85
+    FACE_EMBEDDING_DIM: int = 512
+    FACE_MATCH_MARGIN: float = 0.05
+    FACE_MIN_SIZE_RATIO: float = 0.04
+    FACE_BLUR_THRESHOLD: float = 15.0
+    FACE_MAX_PER_IMAGE: int = 20
     MODELS_DIR: str = "models"
+
+    # Request protection
+    MAX_SELFIE_BYTES: int = 12 * 1024 * 1024
+    PROCESSING_WEBHOOK_SECRET: str = ""
 
     # CORS Configuration
     CORS_ORIGINS: List[str] = ["*"]
