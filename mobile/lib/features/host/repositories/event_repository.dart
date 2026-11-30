@@ -78,6 +78,35 @@ class EventRepository {
     }
   }
 
+  /// Uploads the event cover. The API updates [Event.coverImageUrl] when the
+  /// signed URL is issued, so no processing step is needed.
+  Future<void> uploadCover(String eventId, File file) async {
+    final filename = file.uri.pathSegments.isNotEmpty
+        ? file.uri.pathSegments.last
+        : 'cover_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final upload = await requestUpload(
+      eventId,
+      'cover_asset_$filename',
+      roleType: 'PHOTOGRAPHER',
+    );
+
+    try {
+      await Dio().put(
+        upload.uploadUrl,
+        data: file.openRead(),
+        options: Options(
+          contentType: 'image/jpeg',
+          headers: {
+            'x-upsert': 'true',
+            'Content-Length': await file.length(),
+          },
+        ),
+      );
+    } on DioException catch (e) {
+      throw _message(e, 'Failed to upload event cover');
+    }
+  }
+
   Future<List<EventModel>> fetchEvents() async {
     try {
       final response = await _dio.get('/event');

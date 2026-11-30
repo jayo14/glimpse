@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -21,6 +24,19 @@ class _EventCreationScreenState extends ConsumerState<EventCreationScreen> {
   final TextEditingController _locationController = TextEditingController();
   DateTime? _selectedDate;
   TimeOfDay? _selectedTime;
+  File? _coverFile;
+
+  Future<void> _pickCover() async {
+    final file = await showModalBottomSheet<XFile>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.black,
+      builder: (context) => const _CoverCameraSheet(),
+    );
+    if (file != null && mounted) {
+      setState(() => _coverFile = File(file.path));
+    }
+  }
 
   @override
   void dispose() {
@@ -55,6 +71,24 @@ class _EventCreationScreenState extends ConsumerState<EventCreationScreen> {
 
     try {
       await ref.read(eventProvider.notifier).createEvent(eventData);
+      final created = ref.read(eventProvider).value;
+      if (created != null && _coverFile != null) {
+        try {
+          await ref
+              .read(eventRepositoryProvider)
+              .uploadCover(created.id, _coverFile!);
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Event created, but cover upload failed: ${e.toString().replaceFirst('Exception: ', '')}',
+                ),
+              ),
+            );
+          }
+        }
+      }
       if (mounted) {
         context.push('/event-launch');
       }
@@ -222,7 +256,20 @@ class _EventCreationScreenState extends ConsumerState<EventCreationScreen> {
             border: Border.all(color: Colors.white.withValues(alpha: 0.1), style: BorderStyle.solid),
           ),
           child: Center(
-            child: AddCoverButton(onClick: () {}),
+            child: _coverFile == null
+                ? AddCoverButton(onClick: _pickCover)
+                : GestureDetector(
+                    onTap: _pickCover,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24.h(context)),
+                      child: Image.file(
+                        _coverFile!,
+                        width: double.infinity,
+                        height: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
           ),
         ),
       ],
@@ -275,6 +322,145 @@ class _EventCreationScreenState extends ConsumerState<EventCreationScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Minimal camera sheet used to capture an event cover image.
+class _CoverCameraSheet extends StatefulWidget {
+  const _CoverCameraSheet();
+
+  @override
+  State<_CoverCameraSheet> createState() => _CoverCameraSheetState();
+}
+
+class _CoverCameraSheetState extends State<_CoverCameraSheet> {
+  CameraController? _controller;
+  String? _error;
+  bool _capturing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        setState(() => _error = 'No camera found on this device.');
+        return;
+      }
+      final controller = CameraController(
+        cameras.firstWhere(
+          (camera) => camera.lensDirection == CameraLensDirection.back,
+          orElse: () => cameras.first,
+        ),
+        ResolutionPreset.high,
+        enableAudio: false,
+      );
+      await controller.initialize();
+      if (mounted) setState(() => _controller = controller);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = 'Camera unavailable: ${e.toString()}');
+      }
+    }
+  }
+
+  Future<void> _capture() async {
+    final controller = _controller;
+    if (controller == null || _capturing) return;
+    setState(() => _capturing = true);
+    try {
+      final file = await controller.takePicture();
+      if (mounted) Navigator.of(context).pop(file);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _capturing = false;
+          _error = 'Could not capture photo: $e';
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.75,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Event Cover',
+                    style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close, color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _error != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white70),
+                        ),
+                      ),
+                    )
+                  : controller == null
+                      ? const Center(child: CircularProgressIndicator(color: Colors.white))
+                      : Center(
+                          child: AspectRatio(
+                            aspectRatio: controller.value.aspectRatio,
+                            child: CameraPreview(controller),
+                          ),
+                        ),
+            ),
+            if (_error == null)
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: GestureDetector(
+                  onTap: _capturing ? null : _capture,
+                  child: Container(
+                    width: 68,
+                    height: 68,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 4),
+                    ),
+                    child: _capturing
+                        ? const Padding(
+                            padding: EdgeInsets.all(18),
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.camera_alt, color: Colors.white, size: 28),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
