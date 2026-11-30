@@ -117,6 +117,114 @@ paths:
         500:
           description: Internal server error.
 
+  /event/{eventId}/photos/{photoId}/process:
+    post:
+      summary: Queue an uploaded photo for recognition
+      tags:
+        - Event
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: eventId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: photoId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        202:
+          description: Photo queued for detection and matching.
+        403:
+          description: No access to this photo.
+        404:
+          description: Photo not found.
+
+  /event/{eventId}:
+    get:
+      summary: Get event detail
+      tags:
+        - Event
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: eventId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: Event detail with access flags.
+        404:
+          description: Event not found.
+
+  /event/{eventId}/gallery:
+    get:
+      summary: Get photos matched to the authenticated guest
+      tags:
+        - Event
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: eventId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: Matched photos with signed URLs.
+        403:
+          description: Guest is not registered for this event.
+
+  /event/{eventId}/stats:
+    get:
+      summary: Get host/photographer processing stats
+      tags:
+        - Event
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: eventId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: Photo, face, and guest counters.
+        403:
+          description: Caller is not the host or a collaborator.
+
+  /event/{eventId}/photos:
+    get:
+      summary: List event photos with processing status
+      tags:
+        - Event
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: eventId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: Photo index with signed URLs and face counts.
+        403:
+          description: Caller is not the host or a collaborator.
+
   /event/verify-access:
     post:
       summary: Check gate access for an event
