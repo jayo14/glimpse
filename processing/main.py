@@ -1,7 +1,7 @@
 import logging
 import urllib.parse
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Form, File, UploadFile, HTTPException
+from fastapi import FastAPI, Form, File, UploadFile, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from arq import create_pool
@@ -118,12 +118,23 @@ async def process_selfie(
 ):
     """
     Synchronous guest selfie onboarding.
+
+    Registers (or replaces) the guest's face embedding, uploads the selfie as
+    an audit trail, and immediately matches the guest against any photos that
+    were processed before they joined.
     """
-    logger.info(f"Processing selfie for profile_id: {profile_id}")
+    logger.info(f"Processing selfie for profile_id: {profile_id}, event: {event_id}")
+
+    if file.content_type and not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Selfie must be an image file.")
 
     try:
-        # Read bytes
+        # Read bytes (bounded to avoid memory abuse)
         file_bytes = await file.read()
+        if not file_bytes:
+            raise HTTPException(status_code=400, detail="Selfie file is empty.")
+        if len(file_bytes) > settings.MAX_SELFIE_BYTES:
+            raise HTTPException(status_code=413, detail="Selfie file is too large.")
 
         # Detect face
         detected_faces = face_engine.process_image(file_bytes)
@@ -146,7 +157,15 @@ async def process_selfie(
             db_service.register_guest_embedding(profile_id, embedding)
             db_service.create_registration(profile_id, event_id, storage_path)
 
-            return {"status": "success"}
+            # A guest can join after photos were already processed. Re-run
+            # matching so their existing event photos appear immediately.
+            matches = db_service.match_unresolved_faces(event_id)
+
+            return {
+                "status": "success",
+                "storage_path": storage_path,
+                "matched_faces": len(matches),
+            }
 
         except Exception as e:
             logger.error(f"Error during selfie processing: {e}")
@@ -161,10 +180,16 @@ async def process_selfie(
         raise HTTPException(status_code=500, detail="Internal server error")
 
 @app.post("/api/v1/process/webhook")
-async def process_webhook(payload: WebhookPayload):
+async def process_webhook(
+    payload: WebhookPayload,
+    x_internal_key: str | None = Header(default=None, alias="X-Internal-Key"),
+):
     """
-    Webhook to enqueue photo processing job.
+    Webhook called by the Node API after a photo has been uploaded.
     """
+    if settings.PROCESSING_WEBHOOK_SECRET and x_internal_key != settings.PROCESSING_WEBHOOK_SECRET:
+        raise HTTPException(status_code=401, detail="Invalid internal key.")
+
     if not app.state.redis:
         raise HTTPException(status_code=503, detail="Redis service unavailable.")
 
