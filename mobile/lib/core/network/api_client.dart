@@ -3,14 +3,28 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../storage/secure_storage.dart';
 
 class ApiClient {
+  static final String _apiBaseUrl =
+      dotenv.env['API_URL'] ?? 'http://10.0.2.2:5002/api/v1';
+
+  static final String _processingBaseUrl =
+      dotenv.env['PROCESSING_URL'] ?? 'http://10.0.2.2:8000/api/v1';
+
   static final Dio _dio = Dio(BaseOptions(
-    baseUrl: dotenv.env['API_URL'] ?? 'http://10.0.2.2:5002/api/v1',
+    baseUrl: _apiBaseUrl,
     connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
+    receiveTimeout: const Duration(seconds: 15),
     headers: {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     },
+  ));
+
+  /// Recognition service client. Multipart requests set their own content type.
+  static final Dio _processing = Dio(BaseOptions(
+    baseUrl: _processingBaseUrl,
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 60),
+    headers: {'Accept': 'application/json'},
   ));
 
   static void initialize() {
@@ -23,7 +37,13 @@ class ApiClient {
         return handler.next(options);
       },
       onError: (DioException e, handler) async {
-        if (e.response?.statusCode == 401 && !e.requestOptions.path.contains('/auth/login') && !e.requestOptions.path.contains('/auth/refresh')) {
+        final path = e.requestOptions.path;
+        final isAuthPath = path.contains('/auth/login') ||
+            path.contains('/auth/refresh') ||
+            path.contains('/auth/register') ||
+            path.contains('/auth/reset-password');
+
+        if (e.response?.statusCode == 401 && !isAuthPath) {
           try {
             final refreshToken = await SecureStorage.getRefreshToken();
             if (refreshToken == null) {
@@ -31,22 +51,33 @@ class ApiClient {
               return handler.next(e);
             }
 
-            // Attempt to refresh the token
             final refreshResponse = await _dio.post('/auth/refresh', data: {
               'refresh_token': refreshToken,
             });
 
             if (refreshResponse.statusCode == 200) {
               final newAccessToken = refreshResponse.data['access_token'];
-              await SecureStorage.saveTokens(accessToken: newAccessToken);
+              final newRefreshToken = refreshResponse.data['refresh_token'];
+              if (newAccessToken == null) {
+                await SecureStorage.clearTokens();
+                return handler.next(e);
+              }
 
-              // Retry the original request
+              await SecureStorage.saveTokens(
+                accessToken: newAccessToken,
+                refreshToken: newRefreshToken,
+              );
+
               final opts = Options(
                 method: e.requestOptions.method,
-                headers: e.requestOptions.headers,
+                headers: Map<String, dynamic>.from(e.requestOptions.headers),
+                responseType: e.requestOptions.responseType,
+                contentType: e.requestOptions.contentType,
+                followRedirects: e.requestOptions.followRedirects,
+                validateStatus: e.requestOptions.validateStatus,
               );
               opts.headers?['Authorization'] = 'Bearer $newAccessToken';
-              
+
               final cloneReq = await _dio.request(
                 e.requestOptions.path,
                 options: opts,
@@ -55,15 +86,25 @@ class ApiClient {
               );
               return handler.resolve(cloneReq);
             }
-          } catch (refreshError) {
+          } catch (_) {
             await SecureStorage.clearTokens();
-            // TODO: Navigate to login screen
           }
         }
         return handler.next(e);
       },
     ));
+
+    _processing.interceptors.add(InterceptorsWrapper(
+      onRequest: (options, handler) async {
+        final accessToken = await SecureStorage.getAccessToken();
+        if (accessToken != null) {
+          options.headers['Authorization'] = 'Bearer $accessToken';
+        }
+        return handler.next(options);
+      },
+    ));
   }
 
   static Dio get instance => _dio;
+  static Dio get processing => _processing;
 }
