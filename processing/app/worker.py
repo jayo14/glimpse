@@ -65,19 +65,24 @@ async def process_photo_job(ctx, photo_id: str, event_id: str, storage_path: str
         # 2. Download image from S3
         img_bytes = storage_service.download_image(storage_path)
 
-        # 3. Detect faces
+        # 3. Detect faces (quality-gated inside the engine)
         detected_faces = face_engine.process_image(img_bytes)
 
+        # 4. Replace any previous run before writing new vectors. This keeps
+        # retries idempotent and clears stale faces when reprocessing finds none.
         if not detected_faces:
+            db_service.delete_detected_faces(photo_id)
             logger.info(f"No faces detected in photo {photo_id}. Marking COMPLETED.")
             db_service.update_photo_status(photo_id, 'COMPLETED')
             return
 
-        # 4. Save detected faces
         db_service.save_detected_faces(photo_id, event_id, detected_faces)
 
         # 5. Match unresolved faces for this event
-        db_service.match_unresolved_faces(event_id)
+        matches = db_service.match_unresolved_faces(event_id)
+        logger.info(
+            f"Matched {len(matches)} face(s) while processing photo {photo_id}"
+        )
 
         # 6. Update status to COMPLETED
         db_service.update_photo_status(photo_id, 'COMPLETED')
