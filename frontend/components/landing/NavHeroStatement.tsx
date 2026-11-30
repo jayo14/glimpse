@@ -37,11 +37,14 @@ export function Hero() {
             </svg>
             Download on the App Store
           </a>
-          <a className="btn o" href="#get">
+          <a
+            className="btn o"
+            href="https://github.com/jayo14/glimpse/releases/latest/download/glimpse-1.1.2.apk"
+          >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 2.800c-.3.300-.5.800-.5 1.400v15.600c0 .6.2 1.100.5 1.400L12.600 12 4 2.800zM14 13.400l2.600 2.600-10.800 6.100 8.200-8.700zM16.600 8 14 10.600 5.800 1.900 16.600 8zM21 10.900c.6.400 1 .9 1 1.100s-.4.800-1 1.100l-2.700 1.500L15.400 12l2.900-2.600L21 10.900z" />
             </svg>
-            Get it on Google Play
+            Download Android APK
           </a>
         </div>
       </div>
