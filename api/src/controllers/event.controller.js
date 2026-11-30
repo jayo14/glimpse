@@ -34,7 +34,7 @@ export const createEvent = async (req, res) => {
 export const requestUpload = async (req, res) => {
   const { eventId } = req.params;
   const { filename } = req.query;
-  const role_type = req.user.role || "GUEST";
+  const role_type = req.body?.role_type || req.query?.role_type;
 
   if (!filename) {
     return res
@@ -51,19 +51,112 @@ export const requestUpload = async (req, res) => {
     return res.status(200).json({
       uploadUrl: payload.upload_url,
       storagePath: payload.storage_path,
+      photoId: payload.photo_id,
+      metrics: payload.metrics,
     });
   } catch (error) {
     logger.error(`requestUploadSignature error: ${error.message}`);
     if (
       error.message.includes("inactive") ||
       error.message.includes("registered") ||
-      error.message.includes("exhausted")
+      error.message.includes("exhausted") ||
+      error.message.includes("limit")
     ) {
       return res.status(403).json({ message: error.message });
     }
     return res
       .status(500)
       .json({ message: "Failed to allocate upload signature channel" });
+  }
+};
+
+/**
+ * The uploader calls this after the file PUT completes, so the worker never
+ * reads a partially uploaded object.
+ */
+export const requestProcessing = async (req, res) => {
+  const { eventId, photoId } = req.params;
+
+  try {
+    const result = await EventService.requestProcessing(req.user.id, {
+      eventId,
+      photoId,
+    });
+    return res.status(202).json({
+      message: "Photo queued for recognition",
+      ...result,
+    });
+  } catch (error) {
+    logger.error(`requestProcessing controller error: ${error.message}`);
+    if (error.message.includes("not found")) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message.includes("access") || error.message.includes("belong")) {
+      return res.status(403).json({ message: error.message });
+    }
+    return res
+      .status(500)
+      .json({ message: "Failed to queue photo for processing" });
+  }
+};
+
+export const getEvent = async (req, res) => {
+  const { eventId } = req.params;
+
+  try {
+    const event = await EventService.getEventDetails(req.user.id, eventId);
+    return res.status(200).json({ event });
+  } catch (error) {
+    logger.error(`getEvent controller error: ${error.message}`);
+    if (error.message.includes("not found")) {
+      return res.status(404).json({ message: error.message });
+    }
+    return res.status(500).json({ message: "Failed to load event" });
+  }
+};
+
+export const getGallery = async (req, res) => {
+  const { eventId } = req.params;
+
+  try {
+    const gallery = await EventService.getGuestGallery(req.user.id, eventId);
+    return res.status(200).json(gallery);
+  } catch (error) {
+    logger.error(`getGallery controller error: ${error.message}`);
+    if (error.message.includes("not registered")) {
+      return res.status(403).json({ message: error.message });
+    }
+    return res.status(500).json({ message: "Failed to load gallery" });
+  }
+};
+
+export const getStats = async (req, res) => {
+  const { eventId } = req.params;
+
+  try {
+    const stats = await EventService.getEventStats(req.user.id, eventId);
+    return res.status(200).json({ stats });
+  } catch (error) {
+    logger.error(`getStats controller error: ${error.message}`);
+    if (error.message.includes("Only the host")) {
+      return res.status(403).json({ message: error.message });
+    }
+    return res.status(500).json({ message: "Failed to load event stats" });
+  }
+};
+
+export const getPhotos = async (req, res) => {
+  const { eventId } = req.params;
+
+  try {
+    const photos = await EventService.getEventPhotos(req.user.id, eventId);
+    return res.status(200).json(photos);
+  } catch (error) {
+    logger.error(`getPhotos controller error: ${error.message}`);
+    if (error.message.includes("Only the host")) {
+      return res.status(403).json({ message: error.message });
+    }
+    return res.status(500).json({ message: "Failed to load event photos" });
   }
 };
 

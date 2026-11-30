@@ -3,8 +3,12 @@ import crypto from "crypto";
 import prisma from "../utils/prisma.js";
 import { supabase } from "../utils/supabase.js";
 import logger from "../utils/logger.js";
+import { enqueuePhotoProcessing } from "./processing.service.js";
 
 dotenv.config();
+
+const STORAGE_BUCKET = process.env.STORAGE_BUCKET_NAME || "event-uploads";
+const SIGNED_URL_TTL_SECONDS = 60 * 60;
 
 /**
  * Creates business events
@@ -44,11 +48,10 @@ export const inviteCollaborator = async (eventId, email) => {
   }
 
   // Append user directly to event collaborators table
-  return await prisma.collaborator.create({
+  return await prisma.eventCollaborator.create({
     data: {
       eventId,
-      userId: user.id,
-      role: user.role || "PHOTOGRAPHER",
+      photographerId: user.id,
     },
   });
 };
@@ -105,10 +108,19 @@ export const fileUpload = async (userId, { event_id, filename, role_type }) => {
     throw new Error("Event context is inactive or invalid");
   }
 
+  // Resolve the caller's role from their profile instead of trusting the
+  // client. Guests are still subject to the event shot limit below.
+  const profile = await prisma.profile.findUnique({
+    where: { id: userId },
+    select: { role: true },
+  });
+  const effectiveRole =
+    profile?.role?.toUpperCase() || (role_type || "GUEST").toUpperCase();
+
   const isCoverUpload = filename.startsWith("cover_asset_");
 
   // Track and evaluate photo limits for GUEST accounts
-  if (role_type === "GUEST" && !isCoverUpload) {
+  if (effectiveRole === "GUEST" && !isCoverUpload) {
     if (!userId) {
       throw new Error(
         "You must be authenticated to upload photos to this stream.",
@@ -139,12 +151,12 @@ export const fileUpload = async (userId, { event_id, filename, role_type }) => {
   const sanitizedName = `${Date.now()}_${filename.replace(/\s+/g, "_")}`;
   let bucketFolder = "candid-lens";
   if (isCoverUpload) bucketFolder = "meta-branding";
-  else if (role_type === "PHOTOGRAPHER") bucketFolder = "raw-studio";
+  else if (effectiveRole === "PHOTOGRAPHER") bucketFolder = "raw-studio";
 
   const destinationStoragePath = `${event_id}/${bucketFolder}/${sanitizedName}`;
 
   const { data, error } = await supabase.storage
-    .from("event-uploads")
+    .from(STORAGE_BUCKET)
     .createSignedUploadUrl(destinationStoragePath);
 
   if (error) {
@@ -157,37 +169,287 @@ export const fileUpload = async (userId, { event_id, filename, role_type }) => {
       where: { id: event_id },
       data: { coverImageUrl: destinationStoragePath },
     });
-  } else {
-    // Stage metadata block
-    await prisma.photo.create({
-      data: {
-        eventId: event_id,
-        uploadedBy: userId,
-        roleType: role_type,
-        storagePath: destinationStoragePath,
-        processingStatus: "PENDING",
-      },
-    });
 
-    // Automatically increment the guest's shotsUsed tracker upon successful link delivery
-    if (role_type === "GUEST" && userId) {
-      await prisma.guestRegistration.update({
-        where: { eventId_guestId: { eventId: event_id, guestId: userId } },
-        data: { shotsUsed: { increment: 1 } },
-      });
-    }
+    return {
+      upload_url: data.signedUrl,
+      storage_path: destinationStoragePath,
+      photo_id: null,
+      metrics: null,
+    };
+  }
+
+  // Stage the photo row before the client uploads. Processing is triggered by
+  // the client only after the PUT to storage succeeds (see requestProcessing),
+  // otherwise the worker can download a partially written object.
+  const photo = await prisma.photo.create({
+    data: {
+      eventId: event_id,
+      uploadedBy: userId,
+      roleType: effectiveRole === "PHOTOGRAPHER" ? "PHOTOGRAPHER" : "GUEST",
+      storagePath: destinationStoragePath,
+      processingStatus: "PENDING",
+    },
+  });
+
+  if (effectiveRole === "GUEST" && userId) {
+    await prisma.guestRegistration.update({
+      where: { eventId_guestId: { eventId: event_id, guestId: userId } },
+      data: { shotsUsed: { increment: 1 } },
+    });
   }
 
   return {
     upload_url: data.signedUrl,
     storage_path: destinationStoragePath,
-    // Provide limit tracking metrics back to client UI elements
+    photo_id: photo.id,
     metrics:
-      role_type === "GUEST"
+      effectiveRole === "GUEST"
         ? {
             limit: event.guestPhotoLimit,
-            totalUploaded: isCoverUpload ? 0 : 1, // Adjust dynamically based on update parameters
+            totalUploaded: 1,
           }
         : null,
+  };
+};
+
+const getEventAccess = async (userId, eventId) => {
+  const event = await prisma.event.findUnique({ where: { id: eventId } });
+  if (!event) {
+    throw new Error("Event not found");
+  }
+
+  const isHost = event.hostId === userId;
+  const collaboration = isHost
+    ? null
+    : await prisma.eventCollaborator.findUnique({
+        where: {
+          eventId_photographerId: { eventId, photographerId: userId },
+        },
+      });
+
+  return { event, isHost, isCollaborator: Boolean(collaboration) };
+};
+
+const createPhotoUrl = async (storagePath) => {
+  if (!storagePath) return null;
+  const { data, error } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
+
+  if (error) {
+    logger.warn(`Could not sign photo ${storagePath}: ${error.message}`);
+    return null;
+  }
+
+  return data.signedUrl;
+};
+
+/**
+ * Called by the uploader after the file PUT succeeds. Verifies ownership and
+ * asks the worker to detect faces and match the photo.
+ */
+export const requestProcessing = async (userId, { eventId, photoId }) => {
+  const photo = await prisma.photo.findUnique({ where: { id: photoId } });
+  if (!photo) {
+    throw new Error("Photo not found");
+  }
+
+  if (photo.eventId !== eventId) {
+    throw new Error("Photo does not belong to this event");
+  }
+
+  const { isHost, isCollaborator } = await getEventAccess(userId, eventId);
+  const canProcess = isHost || isCollaborator || photo.uploadedBy === userId;
+
+  if (!canProcess) {
+    throw new Error("You do not have access to process this photo");
+  }
+
+  const result = await enqueuePhotoProcessing({
+    photoId: photo.id,
+    eventId: photo.eventId,
+    storagePath: photo.storagePath,
+  });
+
+  return {
+    photoId: photo.id,
+    status: photo.processingStatus,
+    enqueued: result.enqueued,
+  };
+};
+
+/**
+ * Event detail used by the guest landing page and host dashboard.
+ */
+export const getEventDetails = async (userId, eventId) => {
+  const { event, isHost, isCollaborator } = await getEventAccess(
+    userId,
+    eventId,
+  );
+
+  const registration = await prisma.guestRegistration.findUnique({
+    where: { eventId_guestId: { eventId, guestId: userId } },
+  });
+
+  const [photoCount, guestCount] = await Promise.all([
+    prisma.photo.count({ where: { eventId } }),
+    prisma.guestRegistration.count({ where: { eventId } }),
+  ]);
+
+  return {
+    id: event.id,
+    title: event.title,
+    description: event.description,
+    location: event.location,
+    eventStart: event.eventStart,
+    eventEnd: event.eventEnd,
+    qrCodeUrl: event.qrCodeUrl,
+    inviteToken: event.inviteToken,
+    isActive: event.isActive,
+    guestPhotoLimit: event.guestPhotoLimit,
+    photoCount,
+    guestCount,
+    isHost,
+    isCollaborator,
+    isRegisteredGuest: Boolean(registration),
+    shotsUsed: registration?.shotsUsed ?? 0,
+  };
+};
+
+/**
+ * Photos matched to the authenticated guest, with short-lived signed URLs.
+ * A photo can contain multiple faces belonging to the same guest, so results
+ * are de-duplicated by photo id.
+ */
+export const getGuestGallery = async (userId, eventId) => {
+  const registration = await prisma.guestRegistration.findUnique({
+    where: { eventId_guestId: { eventId, guestId: userId } },
+  });
+
+  if (!registration) {
+    throw new Error("Guest is not registered for this event");
+  }
+
+  const faces = await prisma.detectedFace.findMany({
+    where: {
+      eventId,
+      matchedProfileId: userId,
+      photo: { processingStatus: "COMPLETED" },
+    },
+    select: {
+      matchConfidence: true,
+      createdAt: true,
+      photo: {
+        select: {
+          id: true,
+          storagePath: true,
+          takenAt: true,
+          roleType: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const byPhoto = new Map();
+  for (const face of faces) {
+    const current = byPhoto.get(face.photo.id);
+    const confidence = face.matchConfidence ?? 0;
+    if (!current || confidence > current.confidence) {
+      byPhoto.set(face.photo.id, {
+        photo: face.photo,
+        confidence,
+      });
+    }
+  }
+
+  const photos = await Promise.all(
+    Array.from(byPhoto.values()).map(async ({ photo, confidence }) => ({
+      id: photo.id,
+      url: await createPhotoUrl(photo.storagePath),
+      storagePath: photo.storagePath,
+      takenAt: photo.takenAt,
+      roleType: photo.roleType,
+      confidence,
+    })),
+  );
+
+  return { eventId, count: photos.length, photos };
+};
+
+/**
+ * Host / photographer dashboard counters.
+ */
+export const getEventStats = async (userId, eventId) => {
+  const { isHost, isCollaborator } = await getEventAccess(userId, eventId);
+
+  if (!isHost && !isCollaborator) {
+    throw new Error("Only the host or a collaborator can view event stats");
+  }
+
+  const [totalPhotos, pending, processing, completed, failed, faces, matched, guests] =
+    await prisma.$transaction([
+      prisma.photo.count({ where: { eventId } }),
+      prisma.photo.count({ where: { eventId, processingStatus: "PENDING" } }),
+      prisma.photo.count({ where: { eventId, processingStatus: "PROCESSING" } }),
+      prisma.photo.count({ where: { eventId, processingStatus: "COMPLETED" } }),
+      prisma.photo.count({ where: { eventId, processingStatus: "FAILED" } }),
+      prisma.detectedFace.count({ where: { eventId } }),
+      prisma.detectedFace.count({
+        where: { eventId, matchedProfileId: { not: null } },
+      }),
+      prisma.guestRegistration.count({ where: { eventId } }),
+    ]);
+
+  return {
+    eventId,
+    totalPhotos,
+    pending,
+    processing,
+    completed,
+    failed,
+    detectedFaces: faces,
+    matchedFaces: matched,
+    guests,
+  };
+};
+
+/**
+ * Every photo in an event (host / photographer view).
+ */
+export const getEventPhotos = async (userId, eventId) => {
+  const { isHost, isCollaborator } = await getEventAccess(userId, eventId);
+
+  if (!isHost && !isCollaborator) {
+    throw new Error("Only the host or a collaborator can view event photos");
+  }
+
+  const photos = await prisma.photo.findMany({
+    where: { eventId },
+    orderBy: { takenAt: "desc" },
+    select: {
+      id: true,
+      storagePath: true,
+      roleType: true,
+      processingStatus: true,
+      takenAt: true,
+      _count: { select: { detectedFaces: true } },
+    },
+  });
+
+  return {
+    eventId,
+    count: photos.length,
+    photos: await Promise.all(
+      photos.map(async (photo) => ({
+        id: photo.id,
+        url: await createPhotoUrl(photo.storagePath),
+        storagePath: photo.storagePath,
+        roleType: photo.roleType,
+        processingStatus: photo.processingStatus,
+        takenAt: photo.takenAt,
+        faceCount: photo._count.detectedFaces,
+      })),
+    ),
   };
 };
