@@ -45,7 +45,7 @@ class _PhotographerDashboardState
               onTap: () async {
                 Navigator.pop(sheetContext);
                 await ref.read(authProvider.notifier).logout();
-                if (context.mounted) context.go('/auth');
+                if (mounted) context.go('/auth');
               },
             ),
           ],
