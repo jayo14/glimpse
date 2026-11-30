@@ -1,11 +1,36 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
+import 'models/event_model.dart';
+import 'providers/event_provider.dart';
 import 'dart:ui';
 
-class PhotographerDashboard extends StatelessWidget {
+class PhotographerDashboard extends ConsumerStatefulWidget {
   const PhotographerDashboard({super.key});
+
+  @override
+  ConsumerState<PhotographerDashboard> createState() =>
+      _PhotographerDashboardState();
+}
+
+class _PhotographerDashboardState
+    extends ConsumerState<PhotographerDashboard> {
+  EventStats? _stats;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadStats());
+  }
+
+  Future<void> _loadStats() async {
+    final event = ref.read(eventProvider).value;
+    if (event == null) return;
+    final stats = await ref.read(eventStatsProvider.notifier).load(event.id);
+    if (mounted) setState(() => _stats = stats);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -133,7 +158,8 @@ class PhotographerDashboard extends StatelessWidget {
                     Text('ACTIVE EVENT', style: TextStyle(color: GlimpseColors.coolGray, fontSize: 10.sp(context), letterSpacing: 0.1 * 10)),
                     SizedBox(height: 8.h(context)),
                     Text(
-                      'Sarah & David Wedding',
+                      ref.read(eventProvider).value?.title ??
+                          'Create an event to begin',
                       style: TextStyle(
                         fontFamily: 'EB Garamond',
                         fontSize: 26.sp(context),
@@ -143,7 +169,9 @@ class PhotographerDashboard extends StatelessWidget {
                     ),
                     SizedBox(height: 12.h(context)),
                     Text(
-                      'Host: Sarah Jenkins · Live · 12h left',
+                      _stats == null
+                          ? 'Waiting for an active event session'
+                          : '${_stats!.guests} guests · ${_stats!.completed} photos indexed',
                       style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 11.sp(context)),
                     ),
                   ],
@@ -168,7 +196,12 @@ class PhotographerDashboard extends StatelessWidget {
   }
 
   Widget _buildUploadZone(BuildContext context) {
-    return Container(
+    return GestureDetector(
+      onTap: () async {
+        await context.push('/viewfinder');
+        await _loadStats();
+      },
+      child: Container(
       width: double.infinity,
       padding: EdgeInsets.symmetric(vertical: 28.h(context)),
       decoration: BoxDecoration(
@@ -187,10 +220,11 @@ class PhotographerDashboard extends StatelessWidget {
           ),
           SizedBox(height: 10.h(context)),
           Text(
-            'RAW · JPG · PNG · TIFF supported',
+            'Tap to open the camera · processed automatically',
             style: TextStyle(color: Colors.white.withValues(alpha: 0.2), fontSize: 10.sp(context), letterSpacing: 0.04 * 10),
           ),
         ],
+      ),
       ),
     );
   }
@@ -198,11 +232,15 @@ class PhotographerDashboard extends StatelessWidget {
   Widget _buildStatsGrid(BuildContext context) {
     return Row(
       children: [
-        _buildStatItem(context, '1,240', 'SAMPLES'),
+        _buildStatItem(context, '${_stats?.totalPhotos ?? 0}', 'PHOTOS'),
         SizedBox(width: 8.w(context)),
-        _buildStatItem(context, '94.2%', 'CONFIDENCE'),
+        _buildStatItem(
+          context,
+          _stats == null ? '—' : '${_stats!.matchRate.toStringAsFixed(1)}%',
+          'MATCH RATE',
+        ),
         SizedBox(width: 8.w(context)),
-        _buildStatItem(context, '18ms', 'LATENCY'),
+        _buildStatItem(context, '${_stats?.processing ?? 0}', 'QUEUED'),
       ],
     );
   }
@@ -234,7 +272,10 @@ class PhotographerDashboard extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text('PROCESSED', style: TextStyle(color: GlimpseColors.coolGray, fontSize: 11.sp(context), letterSpacing: 0.1 * 11)),
-            Text('42 / 248', style: TextStyle(color: Colors.white.withValues(alpha: 0.3), fontSize: 11.sp(context))),
+            Text(
+              '${_stats?.completed ?? 0} / ${_stats?.totalPhotos ?? 0}',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.3), fontSize: 11.sp(context)),
+            ),
           ],
         ),
         SizedBox(height: 10.h(context)),

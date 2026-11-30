@@ -1,11 +1,13 @@
 class UploadResponse {
   final String uploadUrl;
   final String storagePath;
+  final String? photoId;
   final UploadMetrics? metrics;
 
   UploadResponse({
     required this.uploadUrl,
     required this.storagePath,
+    this.photoId,
     this.metrics,
   });
 
@@ -13,6 +15,7 @@ class UploadResponse {
     return UploadResponse(
       uploadUrl: json['uploadUrl'] ?? json['upload_url'] as String,
       storagePath: json['storagePath'] ?? json['storage_path'] as String,
+      photoId: json['photoId'] as String? ?? json['photo_id'] as String?,
       metrics: json['metrics'] != null ? UploadMetrics.fromJson(json['metrics']) : null,
     );
   }

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import '../../../core/network/api_client.dart';
 import '../models/event_model.dart';
@@ -11,25 +13,79 @@ class EventRepository {
       final response = await _dio.post('/event/create', data: data);
       return EventModel.fromJson(response.data['event']);
     } on DioException catch (e) {
-      if (e.response != null && e.response?.data != null) {
-        throw Exception(e.response?.data['message'] ?? 'Failed to create event');
-      }
-      throw Exception('Network error or server unavailable');
+      throw _message(e, 'Failed to create event');
     }
   }
 
-  Future<UploadResponse> requestUpload(String eventId, String filename, String roleType) async {
+  Future<UploadResponse> requestUpload(String eventId, String filename,
+      {String roleType = 'PHOTOGRAPHER'}) async {
     try {
       final response = await _dio.post(
         '/event/$eventId/media-upload',
         queryParameters: {'filename': filename},
+        data: {'role_type': roleType},
       );
-      return UploadResponse.fromJson(response.data);
+      return UploadResponse.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {
-      if (e.response != null && e.response?.data != null) {
-        throw Exception(e.response?.data['message'] ?? 'Failed to request upload signature');
-      }
-      throw Exception('Network error or server unavailable');
+      throw _message(e, 'Failed to request upload signature');
+    }
+  }
+
+  /// Requests a signed URL, streams the file to storage, then tells the API to
+  /// queue the photo for face detection and matching.
+  Future<void> uploadPhoto(
+    String eventId,
+    File file, {
+    String roleType = 'PHOTOGRAPHER',
+  }) async {
+    final filename = file.uri.pathSegments.isNotEmpty
+        ? file.uri.pathSegments.last
+        : 'photo_${DateTime.now().millisecondsSinceEpoch}.jpg';
+
+    final upload = await requestUpload(eventId, filename, roleType: roleType);
+    final photoId = upload.photoId;
+    if (photoId == null) {
+      throw Exception('Upload was not staged. Check your event access.');
+    }
+
+    try {
+      final storageDio = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        sendTimeout: const Duration(seconds: 90),
+        receiveTimeout: const Duration(seconds: 90),
+      ));
+
+      await storageDio.put(
+        upload.uploadUrl,
+        data: file.openRead(),
+        options: Options(
+          contentType: 'image/jpeg',
+          headers: {
+            'x-upsert': 'true',
+            'Content-Length': await file.length(),
+          },
+        ),
+      );
+    } on DioException catch (e) {
+      throw _message(e, 'Failed to upload photo to storage');
+    }
+
+    // Only enqueue processing once the object is fully written.
+    try {
+      await _dio.post('/event/$eventId/photos/$photoId/process');
+    } on DioException catch (e) {
+      throw _message(e, 'Photo uploaded but recognition could not start');
+    }
+  }
+
+  Future<EventStats> fetchStats(String eventId) async {
+    try {
+      final response = await _dio.get('/event/$eventId/stats');
+      return EventStats.fromJson(
+        response.data['stats'] as Map<String, dynamic>,
+      );
+    } on DioException catch (e) {
+      throw _message(e, 'Failed to load event stats');
     }
   }
 
@@ -37,10 +93,15 @@ class EventRepository {
     try {
       await _dio.post('/event/$eventId/collaborators', data: {'email': email});
     } on DioException catch (e) {
-      if (e.response != null && e.response?.data != null) {
-        throw Exception(e.response?.data['message'] ?? 'Failed to add collaborator');
-      }
-      throw Exception('Network error or server unavailable');
+      throw _message(e, 'Failed to add collaborator');
     }
+  }
+
+  Exception _message(DioException e, String fallback) {
+    final data = e.response?.data;
+    if (data is Map && data['message'] != null) {
+      return Exception(data['message']);
+    }
+    return Exception(fallback);
   }
 }

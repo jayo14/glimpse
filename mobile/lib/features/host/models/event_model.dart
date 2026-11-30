@@ -65,3 +65,41 @@ class EventModel {
     };
   }
 }
+
+class EventStats {
+  final int totalPhotos;
+  final int pending;
+  final int processing;
+  final int completed;
+  final int failed;
+  final int detectedFaces;
+  final int matchedFaces;
+  final int guests;
+
+  EventStats({
+    required this.totalPhotos,
+    required this.pending,
+    required this.processing,
+    required this.completed,
+    required this.failed,
+    required this.detectedFaces,
+    required this.matchedFaces,
+    required this.guests,
+  });
+
+  factory EventStats.fromJson(Map<String, dynamic> json) {
+    return EventStats(
+      totalPhotos: json['totalPhotos'] as int? ?? 0,
+      pending: json['pending'] as int? ?? 0,
+      processing: json['processing'] as int? ?? 0,
+      completed: json['completed'] as int? ?? 0,
+      failed: json['failed'] as int? ?? 0,
+      detectedFaces: json['detectedFaces'] as int? ?? 0,
+      matchedFaces: json['matchedFaces'] as int? ?? 0,
+      guests: json['guests'] as int? ?? 0,
+    );
+  }
+
+  double get matchRate =>
+      detectedFaces == 0 ? 0 : (matchedFaces / detectedFaces) * 100;
+}

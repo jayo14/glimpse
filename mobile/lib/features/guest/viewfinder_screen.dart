@@ -1,24 +1,30 @@
+import 'dart:io';
+
 import 'package:camera/camera.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../../core/utils/responsive.dart';
 import 'package:go_router/go_router.dart';
+import '../host/providers/event_provider.dart';
+import 'providers/guest_provider.dart';
 import 'dart:ui';
 import 'dart:math' as math;
 
-class ViewfinderScreen extends StatefulWidget {
+class ViewfinderScreen extends ConsumerStatefulWidget {
   const ViewfinderScreen({super.key});
 
   @override
-  State<ViewfinderScreen> createState() => _ViewfinderScreenState();
+  ConsumerState<ViewfinderScreen> createState() => _ViewfinderScreenState();
 }
 
-class _ViewfinderScreenState extends State<ViewfinderScreen> {
+class _ViewfinderScreenState extends ConsumerState<ViewfinderScreen> {
 
   CameraController? _controller;
   bool _isInitialized = false;
   int _shotCount = 12;
   bool _shutterFlash = false;
+  bool _uploading = false;
 
   @override
   void initState() {
@@ -56,14 +62,58 @@ class _ViewfinderScreenState extends State<ViewfinderScreen> {
   }
 
 
-  void _handleShutter() {
+  Future<void> _handleShutter() async {
+    if (_uploading) return;
+
     setState(() {
       _shutterFlash = true;
-      if (_shotCount > 0) _shotCount--;
+      _uploading = true;
     });
-    Future.delayed(const Duration(milliseconds: 120), () {
-      if (mounted) setState(() => _shutterFlash = false);
-    });
+
+    try {
+      if (_controller == null || !_isInitialized) {
+        throw Exception('Camera is not ready');
+      }
+
+      final shot = await _controller!.takePicture();
+
+      final hostEvent = ref.read(eventProvider).value;
+      final guestAccess = ref.read(guestProvider).value;
+      final eventId = hostEvent?.id ?? guestAccess?.eventId;
+
+      if (eventId == null) {
+        throw Exception('Join an event before taking photos');
+      }
+
+      await ref.read(eventRepositoryProvider).uploadPhoto(
+            eventId,
+            File(shot.path),
+            roleType: hostEvent != null ? 'PHOTOGRAPHER' : 'GUEST',
+          );
+
+      if (mounted) {
+        setState(() {
+          if (_shotCount > 0) _shotCount--;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Photo uploaded — finding faces…')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      await Future.delayed(const Duration(milliseconds: 120));
+      if (mounted) {
+        setState(() {
+          _shutterFlash = false;
+          _uploading = false;
+        });
+      }
+    }
   }
 
   @override
