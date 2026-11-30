@@ -52,14 +52,24 @@ class _GuestHubScreenState extends ConsumerState<GuestHubScreen>
               Icons.face_retouching_natural,
               'Change Selfie Link',
               'Update your face matching profile',
-              () => Navigator.pop(context),
+              () {
+                Navigator.pop(context);
+                context.push('/face-scan');
+              },
             ),
             _buildSettingsOption(
               context,
               Icons.delete_outline,
               'Privacy & Data Purge',
               'Delete your photos from our servers',
-              () => Navigator.pop(context),
+              () {
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Contact support@glimpse.app to purge your data.'),
+                  ),
+                );
+              },
               isDestructive: true,
             ),
             _buildSettingsOption(
@@ -67,7 +77,14 @@ class _GuestHubScreenState extends ConsumerState<GuestHubScreen>
               Icons.help_outline,
               'Help & Support',
               'Get assistance with your gallery',
-              () => Navigator.pop(context),
+              () {
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Email support@glimpse.app for help.'),
+                  ),
+                );
+              },
             ),
             SizedBox(height: 32.h(context)),
           ],
@@ -426,16 +443,37 @@ class _GuestHubScreenState extends ConsumerState<GuestHubScreen>
           ),
           Column(
             children: [
-              _buildMetaRow(Icons.star_border, '12 Studio Matches'),
-              _buildMetaRow(Icons.camera_alt_outlined, '4 Candids Snapped'),
-              _buildMetaRow(Icons.photo_library_outlined, '492 Event Photos'),
+              _buildMetaRow(
+                Icons.star_border,
+                '${ref.watch(galleryProvider).value?.count ?? 0} Studio Matches',
+              ),
+              _buildMetaRow(
+                Icons.camera_alt_outlined,
+                '${_displayPhotos.length} Gallery Photos',
+              ),
+              _buildMetaRow(
+                Icons.photo_library_outlined,
+                _eventTitle == null ? 'No event joined' : 'Connected to event',
+              ),
             ],
           ),
           Row(
             children: [
-              Expanded(child: _ActionPill(label: 'Get HD', isPrimary: false)),
+              Expanded(
+                child: _ActionPill(
+                  label: 'Get HD',
+                  isPrimary: false,
+                  onTap: () => context.push('/share'),
+                ),
+              ),
               SizedBox(width: 8.w(context)),
-              Expanded(child: _ActionPill(label: 'Invite', isPrimary: false)),
+              Expanded(
+                child: _ActionPill(
+                  label: 'Invite',
+                  isPrimary: false,
+                  onTap: () => context.push('/event-gateway'),
+                ),
+              ),
               SizedBox(width: 8.w(context)),
               Expanded(child: _ActionPill(label: 'Lens', isPrimary: true, icon: Icons.camera, onTap: () => context.push('/viewfinder'))),
             ],
