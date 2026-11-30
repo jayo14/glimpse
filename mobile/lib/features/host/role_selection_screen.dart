@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/state/session_provider.dart';
+import '../auth/providers/auth_provider.dart';
 import 'package:go_router/go_router.dart';
 import 'dart:ui';
 
@@ -15,6 +16,31 @@ class RoleSelectionScreen extends ConsumerStatefulWidget {
 
 class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
   String? _selectedRole;
+  bool _isSaving = false;
+
+  Future<void> _continue() async {
+    if (_selectedRole == null || _isSaving) return;
+
+    setState(() => _isSaving = true);
+    try {
+      ref.read(sessionProvider.notifier).setRole(_selectedRole!);
+      await ref.read(authProvider.notifier).updateProfile({
+        'role': _selectedRole,
+      });
+      if (!mounted) return;
+      context.go(
+        _selectedRole == 'host' ? '/host-welcome' : '/photographer-welcome',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
 
   final List<Map<String, dynamic>> _roles = [
     {
@@ -98,19 +124,20 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                         ),
                         SizedBox(height: 16.h(context)),
                         GestureDetector(
-                          onTap: _selectedRole != null ? () {
-                            ref.read(sessionProvider.notifier).setRole(_selectedRole!);
-                            context.go(_selectedRole == 'host' ? '/host-welcome' : '/photographer-welcome');
-                          } : null,
+                          onTap: _selectedRole != null && !_isSaving ? _continue : null,
                           child: Container(
                             padding: EdgeInsets.symmetric(horizontal: 36.w(context), vertical: 14.h(context)),
                             decoration: BoxDecoration(color: _selectedRole != null ? Colors.white : Colors.white.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(999)),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text('Continue', style: TextStyle(color: _selectedRole != null ? Colors.black : Colors.white.withValues(alpha: 0.3), fontSize: 14.sp(context), fontWeight: FontWeight.w700)),
-                                SizedBox(width: 8.w(context)),
-                                Icon(Icons.arrow_forward, color: _selectedRole != null ? Colors.black : Colors.white.withValues(alpha: 0.3), size: 16),
+                                if (_isSaving)
+                                  const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+                                else ...[
+                                  Text('Continue', style: TextStyle(color: _selectedRole != null ? Colors.black : Colors.white.withValues(alpha: 0.3), fontSize: 14.sp(context), fontWeight: FontWeight.w700)),
+                                  SizedBox(width: 8.w(context)),
+                                  Icon(Icons.arrow_forward, color: _selectedRole != null ? Colors.black : Colors.white.withValues(alpha: 0.3), size: 16),
+                                ],
                               ],
                             ),
                           ),
