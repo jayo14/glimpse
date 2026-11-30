@@ -116,7 +116,11 @@ class _PhotographerDashboardState
               ],
             ),
           ),
-          _buildCircleButton(context, Icons.more_horiz, () {}),
+          _buildCircleButton(
+            context,
+            Icons.more_horiz,
+            () => context.push('/album-archive'),
+          ),
         ],
       ),
     );

@@ -78,6 +78,18 @@ class EventRepository {
     }
   }
 
+  Future<List<EventModel>> fetchEvents() async {
+    try {
+      final response = await _dio.get('/event');
+      final raw = response.data['events'] as List<dynamic>? ?? [];
+      return raw
+          .map((item) => EventModel.fromJson(item as Map<String, dynamic>))
+          .toList();
+    } on DioException catch (e) {
+      throw _message(e, 'Failed to load your events');
+    }
+  }
+
   Future<EventStats> fetchStats(String eventId) async {
     try {
       final response = await _dio.get('/event/$eventId/stats');

@@ -9,6 +9,10 @@ class EventModel {
   final DateTime? eventEnd;
   final String? qrCodeUrl;
   final String? inviteToken;
+  final String? coverUrl;
+  final String? hostName;
+  final int photoCount;
+  final int guestCount;
   final bool isActive;
   final DateTime createdAt;
 
@@ -23,6 +27,10 @@ class EventModel {
     this.eventEnd,
     this.qrCodeUrl,
     this.inviteToken,
+    this.coverUrl,
+    this.hostName,
+    this.photoCount = 0,
+    this.guestCount = 0,
     required this.isActive,
     required this.createdAt,
   });
@@ -43,6 +51,10 @@ class EventModel {
           : null,
       qrCodeUrl: json['qrCodeUrl'] ?? json['qr_code_url'] as String?,
       inviteToken: json['inviteToken'] ?? json['invite_token'] as String?,
+      coverUrl: json['coverUrl'] as String?,
+      hostName: json['hostName'] as String?,
+      photoCount: json['photoCount'] as int? ?? 0,
+      guestCount: json['guestCount'] as int? ?? 0,
       isActive: json['isActive'] ?? json['is_active'] as bool? ?? true,
       createdAt: DateTime.parse(json['createdAt'] ?? json['created_at']),
     );
