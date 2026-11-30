@@ -162,26 +162,18 @@ class _GuestHubScreenState extends ConsumerState<GuestHubScreen>
     );
   }
 
-  int _activeEvent = 1;
+  int _activeEvent = 0;
   late AnimationController _gridFadeController;
   List<Map<String, dynamic>>? _remotePhotos;
   String? _eventTitle;
   String? _eventSubtitle;
   bool _loading = true;
 
-  final List<Map<String, dynamic>> _events = [
-    {'title': 'Wedding Party', 'subtitle': 'Brighton, June 2025'},
-    {'title': 'Paris Tech Gala 2026', 'subtitle': 'Le Marais, May 2026'},
-    {'title': 'Birthday Bash', 'subtitle': 'NYC, Apr 2026'},
-  ];
-
-  final List<Map<String, dynamic>> _photos = [
-    {'src': 'https://images.unsplash.com/photo-1758922584983-82ffd5720c6a?w=300', 'label': 'Studio', 'tall': true},
-    {'src': 'https://images.unsplash.com/photo-1742890184672-3ac8f37095cb?w=300', 'label': 'Candid by Yen', 'tall': false},
-    {'src': 'https://images.unsplash.com/photo-1774897795463-e6e4618a4997?w=300', 'label': 'Studio', 'tall': false},
-    {'src': 'https://images.unsplash.com/photo-1628551018559-5ba1456aa6a3?w=300', 'label': 'Candid by Mila', 'tall': true},
-    {'src': 'https://images.unsplash.com/photo-1779400202416-c070f6fd47b5?w=300', 'label': 'Studio', 'tall': false},
-    {'src': 'https://images.unsplash.com/photo-1528508670332-4c687dae6295?w=300', 'label': 'Candid by Tom', 'tall': false},
+  List<Map<String, dynamic>> get _events => [
+    {
+      'title': _eventTitle ?? 'No Event Joined',
+      'subtitle': _eventSubtitle ?? 'Join an event to see your gallery',
+    },
   ];
 
   @override
@@ -244,8 +236,7 @@ class _GuestHubScreenState extends ConsumerState<GuestHubScreen>
     super.dispose();
   }
 
-  List<Map<String, dynamic>> get _displayPhotos =>
-      _remotePhotos ?? _photos;
+  List<Map<String, dynamic>> get _displayPhotos => _remotePhotos ?? [];
 
 
 
