@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
 import 'providers/event_provider.dart';
@@ -124,14 +125,21 @@ class _InvitePhotographersScreenState extends ConsumerState<InvitePhotographersS
                 context,
                 'Share Invite Link',
                 'Photographers can join using a private URL.',
-                Icons.link
+                Icons.link,
+                () {
+                  final token = ref.read(eventProvider).value?.inviteToken ?? '';
+                  Share.share(
+                    'Shoot with me on Glimpse: https://glimpse.app/invite/$token',
+                  );
+                },
               ),
               SizedBox(height: 16.h(context)),
               _buildInviteOption(
                 context,
                 'Show Invite QR',
                 'Display a QR code for photographers to scan.',
-                Icons.qr_code
+                Icons.qr_code,
+                () => context.push('/event-gateway'),
               ),
               const Spacer(),
               GestureDetector(
@@ -177,8 +185,16 @@ class _InvitePhotographersScreenState extends ConsumerState<InvitePhotographersS
     );
   }
 
-  Widget _buildInviteOption(BuildContext context, String title, String subtitle, IconData icon) {
-    return Container(
+  Widget _buildInviteOption(
+    BuildContext context,
+    String title,
+    String subtitle,
+    IconData icon,
+    VoidCallback onTap,
+  ) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.05),
@@ -208,6 +224,7 @@ class _InvitePhotographersScreenState extends ConsumerState<InvitePhotographersS
           ),
           Icon(Icons.chevron_right, color: Colors.white.withValues(alpha: 0.3), size: 18),
         ],
+      ),
       ),
     );
   }

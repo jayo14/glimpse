@@ -1,14 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
+import 'providers/guest_provider.dart';
 import 'dart:ui';
 
-class EventGatewaySheet extends StatelessWidget {
+class EventGatewaySheet extends ConsumerWidget {
   const EventGatewaySheet({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final event = ref.watch(guestProvider).value;
+    final eventId = event?.eventId ?? '';
+    final portalUrl = 'https://glimpse.app/event/join/$eventId';
+    final portalCode = eventId.isEmpty
+        ? 'GLIMPSE-EVENT'
+        : 'GLIMPSE-${eventId.substring(0, 8).toUpperCase()}';
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: Stack(
@@ -107,7 +118,7 @@ class EventGatewaySheet extends StatelessWidget {
                                 ),
                                 SizedBox(height: 10.h(context)),
                                 Text(
-                                  'GLIMPSE-PARIS-2026',
+                                  portalCode,
                                   style: TextStyle(
                                     color: GlimpseColors.coolGray,
                                     fontSize: 9.sp(context),
@@ -123,9 +134,26 @@ class EventGatewaySheet extends StatelessWidget {
                         // Action Row
                         Row(
                           children: [
-                            _buildActionButton(context, 'Share Guest Link', Icons.link),
+                            _buildActionButton(
+                              context,
+                              'Share Guest Link',
+                              Icons.link,
+                              () => Share.share(
+                                'Join ${event?.title ?? 'my event'} on Glimpse: $portalUrl',
+                              ),
+                            ),
                             SizedBox(width: 10.w(context)),
-                            _buildActionButton(context, 'Save Portal Sign', Icons.download),
+                            _buildActionButton(
+                              context,
+                              'Copy Link',
+                              Icons.copy,
+                              () {
+                                Clipboard.setData(ClipboardData(text: portalUrl));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Guest link copied')),
+                                );
+                              },
+                            ),
                           ],
                         ),
                       ],
@@ -140,29 +168,37 @@ class EventGatewaySheet extends StatelessWidget {
     );
   }
 
-  Widget _buildActionButton(BuildContext context, String label, IconData icon) {
+  Widget _buildActionButton(
+    BuildContext context,
+    String label,
+    IconData icon,
+    VoidCallback onTap,
+  ) {
     return Expanded(
-      child: Container(
-        padding: EdgeInsets.symmetric(vertical: 14.h(context)),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: Colors.white, size: 15.sp(context)),
-            SizedBox(width: 7.w(context)),
-            Text(
-              label,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 12.sp(context),
-                fontWeight: FontWeight.w500,
-                letterSpacing: 0.01 * 12,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: EdgeInsets.symmetric(vertical: 14.h(context)),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: Colors.white, size: 15.sp(context)),
+              SizedBox(width: 7.w(context)),
+              Text(
+                label,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.sp(context),
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.01 * 12,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
