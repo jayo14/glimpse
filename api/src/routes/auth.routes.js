@@ -22,9 +22,11 @@ router.post("/google-sign-in", googleSignIn);
 router.post("/login", login);
 router.post("/refresh", refresh);
 router.post("/forgot-password", forgotPassword);
+// The recovery access token is posted in the body (from the email link), so
+// this endpoint cannot require a Bearer header. Supabase validates the token.
+router.post("/reset-password", resetPassword);
 
 // Protected routes (Bearer token required)
-router.post("/reset-password", requireAuth, resetPassword);
 router.post("/logout", requireAuth, logout);
 
 export default router;

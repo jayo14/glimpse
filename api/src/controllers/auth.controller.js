@@ -39,6 +39,7 @@ export const googleSignIn = async (req, res) => {
       user: { id: user.id, email: user.email },
       profile,
       access_token: session?.access_token ?? null,
+      refresh_token: session?.refresh_token ?? null,
     });
   } catch (error) {
     logger.error(`googleSignIn error: ${error.message}`);
@@ -117,6 +118,7 @@ export const verifyEmail = async (req, res) => {
         email: user.email,
       },
       access_token: session?.access_token || access_token,
+      refresh_token: session?.refresh_token ?? null,
       email_confirmation_required: false,
     });
   } catch (error) {
@@ -158,6 +160,7 @@ export const login = async (req, res) => {
       },
       profile,
       access_token: session.access_token,
+      refresh_token: session.refresh_token,
     });
   } catch (error) {
     // Supabase returns "Invalid login credentials" for wrong email/password
@@ -218,6 +221,7 @@ export const refresh = async (req, res) => {
 
     return res.status(200).json({
       access_token: session.access_token,
+      refresh_token: session.refresh_token,
       expires_at: session.expires_at,
     });
   } catch (error) {
