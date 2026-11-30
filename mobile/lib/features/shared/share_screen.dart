@@ -1,19 +1,24 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gal/gal.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
-import 'dart:math' as math;
-import 'package:gal/gal.dart';
-import 'package:share_plus/share_plus.dart';
+import '../guest/providers/guest_provider.dart';
 
-class ShareScreen extends StatefulWidget {
+class ShareScreen extends ConsumerStatefulWidget {
   const ShareScreen({super.key});
 
   @override
-  State<ShareScreen> createState() => _ShareScreenState();
+  ConsumerState<ShareScreen> createState() => _ShareScreenState();
 }
 
-class _ShareScreenState extends State<ShareScreen> {
+class _ShareScreenState extends ConsumerState<ShareScreen> {
   int? _selectedIdx;
   bool _copied = false;
 
@@ -38,22 +43,58 @@ class _ShareScreenState extends State<ShareScreen> {
     });
   }
 
+  List<String> get _photoUrls {
+    return (ref.read(galleryProvider).value?.photos ?? [])
+        .map((photo) => photo.url)
+        .whereType<String>()
+        .toList();
+  }
+
   Future<void> _downloadAll() async {
-    final hasAccess = await Gal.hasAccess();
+    final photos = _photoUrls.take(12).toList();
+    if (photos.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No matched photos to download yet.')),
+      );
+      return;
+    }
+
+    var hasAccess = await Gal.hasAccess();
     if (!hasAccess) {
-      await Gal.requestAccess();
+      hasAccess = await Gal.requestAccess();
+    }
+    if (!hasAccess) return;
+
+    var saved = 0;
+    for (final url in photos) {
+      try {
+        final response = await Dio().get<List<int>>(
+          url,
+          options: Options(responseType: ResponseType.bytes),
+        );
+        final bytes = response.data;
+        if (bytes != null) {
+          await Gal.putImageBytes(Uint8List.fromList(bytes));
+          saved++;
+        }
+      } catch (_) {
+        // Keep downloading the rest if one photo fails.
+      }
     }
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Downloading 12 photos to gallery...'))
+        SnackBar(content: Text('Saved $saved photos to your gallery')),
       );
     }
   }
 
   Future<void> _shareGallery() async {
+    final event = ref.read(guestProvider).value;
+    final eventId = event?.eventId ?? '';
+    final title = event?.title ?? 'my event';
     await Share.share(
-      'Check out my Glimpse gallery from Paris Tech Gala 2026! https://glimpse.app/g/paris-tech-2026',
+      'Check out my Glimpse gallery from $title! https://glimpse.app/g/$eventId',
       subject: 'My Glimpse Gallery',
     );
   }
@@ -128,11 +169,16 @@ class _ShareScreenState extends State<ShareScreen> {
   }
 
   Widget _buildPhotoFan(BuildContext context) {
-    final List<String> photos = [
+    const fallbacks = [
       'https://images.unsplash.com/photo-1511795409834-ef04bbd61622?w=200',
       'https://images.unsplash.com/photo-1519741497674-611481863552?w=200',
       'https://images.unsplash.com/photo-1519225421980-715cb0215aed?w=200',
     ];
+    final matched = _photoUrls.take(3).toList();
+    final photos = List.generate(
+      3,
+      (i) => i < matched.length ? matched[i] : fallbacks[i],
+    );
     return Container(
       margin: EdgeInsets.only(top: 32.h(context), bottom: 8.h(context)),
       height: 120.h(context),
@@ -185,7 +231,7 @@ class _ShareScreenState extends State<ShareScreen> {
           ),
           SizedBox(height: 6.h(context)),
           Text(
-            '12 matched photos · Paris Tech Gala 2026',
+            '${ref.watch(galleryProvider).value?.count ?? 0} matched photos · ${ref.watch(guestProvider).value?.title ?? 'your event'}',
             style: TextStyle(color: GlimpseColors.coolGray, fontSize: 12.sp(context)),
           ),
         ],
@@ -264,7 +310,7 @@ class _ShareScreenState extends State<ShareScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Download All (HD)', style: TextStyle(color: Colors.white, fontSize: 13.sp(context), fontWeight: FontWeight.w500)),
-                    Text('12 photos · ~84 MB', style: TextStyle(color: GlimpseColors.coolGray, fontSize: 11.sp(context))),
+                    Text('${_photoUrls.length} photos', style: TextStyle(color: GlimpseColors.coolGray, fontSize: 11.sp(context))),
                   ],
                 ),
               ),
