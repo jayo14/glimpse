@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import {
   supabase,
   supabaseAdmin,
@@ -39,6 +40,56 @@ export const syncGoogleAuthUser = async (idToken) => {
   }
 
   return { user, profile, session };
+};
+
+/**
+ * Creates a lightweight, authenticated guest identity. Guests never type a
+ * password; this lets them register faces and read their matched gallery
+ * without blocking the QR entry flow on a full signup.
+ */
+export const createGuestSession = async () => {
+  const suffix = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  const email = `guest_${suffix}@glimpse.local`;
+  const password = `${crypto.randomUUID()}Aa1!`;
+
+  const { data: created, error: createError } =
+    await supabaseAdmin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: "Guest" },
+    });
+
+  if (createError) {
+    logger.error(`createGuestSession createUser error: ${createError.message}`);
+    throw createError;
+  }
+
+  const user = created.user;
+
+  try {
+    const profile = await prisma.profile.create({
+      data: {
+        id: user.id,
+        full_name: "Guest",
+        role: "GUEST",
+      },
+    });
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) throw error;
+
+    logger.info(`Guest session created: ${user.id}`);
+    return { user, profile, session: data.session };
+  } catch (error) {
+    await supabaseAdmin.auth.admin.deleteUser(user.id).catch(() => {});
+    logger.error(`createGuestSession error: ${error.message}`);
+    throw error;
+  }
 };
 
 export const registerUser = async ({ email, password }) => {

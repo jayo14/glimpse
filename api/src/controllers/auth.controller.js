@@ -131,6 +131,37 @@ export const verifyEmail = async (req, res) => {
   }
 };
 
+// anonymous guest login
+export const guestLogin = async (req, res) => {
+  try {
+    const { user, profile, session } =
+      await AuthService.createGuestSession();
+
+    if (session?.refresh_token) {
+      res.cookie("glimpse_refresh", session.refresh_token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: "Guest session created",
+      user: { id: user.id, email: user.email },
+      profile,
+      access_token: session?.access_token ?? null,
+      refresh_token: session?.refresh_token ?? null,
+    });
+  } catch (error) {
+    logger.error(`guestLogin controller error: ${error.message}`);
+    return res
+      .status(500)
+      .json({ success: false, message: "Could not start guest session" });
+  }
+};
+
 // login
 export const login = async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);

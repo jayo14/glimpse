@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   register,
   login,
+  guestLogin,
   logout,
   refresh,
   googleSignIn,
@@ -20,6 +21,7 @@ router.post("/verify-email", verifyEmail);
 router.post("/resend-verification", resendVerification);
 router.post("/google-sign-in", googleSignIn);
 router.post("/login", login);
+router.post("/guest", guestLogin);
 router.post("/refresh", refresh);
 router.post("/forgot-password", forgotPassword);
 // The recovery access token is posted in the body (from the email link), so
