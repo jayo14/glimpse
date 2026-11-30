@@ -153,7 +153,7 @@ class _PhotographerWelcomeScreenState extends State<PhotographerWelcomeScreen> w
         children: [
           GlimpseButton(
             label: 'Create an Event',
-            onPressed: () => context.go('/guest-hub'),
+            onPressed: () => context.go('/event-creation'),
             isPrimary: true,
             icon: const Icon(Icons.add, color: Colors.black, size: 15),
           ),

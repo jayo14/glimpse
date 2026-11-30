@@ -175,7 +175,7 @@ class _HostWelcomeScreenState extends State<HostWelcomeScreen> with TickerProvid
       opacity: _fadeController,
       child: GlimpseButton(
         label: 'Create an Event',
-        onPressed: () => context.go('/guest-hub'), // Simulation for now
+        onPressed: () => context.go('/event-creation'),
         isPrimary: true,
         icon: const Icon(Icons.add, color: Colors.black, size: 16),
       ),
