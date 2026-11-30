@@ -1,19 +1,51 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/widgets/glimpse_input.dart';
+import '../auth/providers/auth_provider.dart';
 import 'package:go_router/go_router.dart';
 import 'dart:math' as math;
 
-class GuestNameScreen extends StatefulWidget {
+class GuestNameScreen extends ConsumerStatefulWidget {
   const GuestNameScreen({super.key});
 
   @override
-  State<GuestNameScreen> createState() => _GuestNameScreenState();
+  ConsumerState<GuestNameScreen> createState() => _GuestNameScreenState();
 }
 
-class _GuestNameScreenState extends State<GuestNameScreen> {
+class _GuestNameScreenState extends ConsumerState<GuestNameScreen> {
   final TextEditingController _nameController = TextEditingController();
+  bool _saving = false;
+
+  Future<void> _continue() async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty || _saving) {
+      if (name.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please enter your name.')),
+        );
+      }
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      await ref.read(authProvider.notifier).updateProfile({
+        'full_name': name,
+        'role': 'guest',
+      });
+      if (mounted) context.go('/event-landing');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,7 +136,7 @@ class _GuestNameScreenState extends State<GuestNameScreen> {
                 Padding(
                   padding: EdgeInsets.fromLTRB(32.w(context), 0, 32.w(context), 48.h(context)),
                   child: GestureDetector(
-                    onTap: () => context.go('/viewfinder'),
+                    onTap: _saving ? null : _continue,
                     child: Container(
                       width: double.infinity,
                       padding: EdgeInsets.symmetric(vertical: 13.h(context)),
@@ -115,16 +147,20 @@ class _GuestNameScreenState extends State<GuestNameScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            'Get in',
-                            style: TextStyle(
-                              color: Colors.black,
-                              fontSize: 13.sp(context),
-                              fontWeight: FontWeight.w700,
+                          if (_saving)
+                            const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+                          else ...[
+                            Text(
+                              'Get in',
+                              style: TextStyle(
+                                color: Colors.black,
+                                fontSize: 13.sp(context),
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                          ),
-                          SizedBox(width: 8.w(context)),
-                          const Icon(Icons.arrow_forward, color: Colors.black, size: 15),
+                            SizedBox(width: 8.w(context)),
+                            const Icon(Icons.arrow_forward, color: Colors.black, size: 15),
+                          ],
                         ],
                       ),
                     ),

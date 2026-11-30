@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
+import 'providers/guest_provider.dart';
 
-class EventLandingScreen extends StatelessWidget {
+class EventLandingScreen extends ConsumerWidget {
   const EventLandingScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final access = ref.watch(guestProvider).value;
+    final hasEvent = access != null;
     return Scaffold(
       backgroundColor: GlimpseColors.deepCharcoal,
       body: Stack(
@@ -61,7 +65,7 @@ class EventLandingScreen extends StatelessWidget {
                 ),
                 const Spacer(),
                 Text(
-                  'Sarah & David',
+                  access?.title ?? 'Your Event',
                   style: TextStyle(
                     fontFamily: 'EB Garamond',
                     fontSize: 48.sp(context),
@@ -71,7 +75,7 @@ class EventLandingScreen extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'The Wedding Celebration',
+                  hasEvent ? 'The Celebration' : 'Join an event to begin',
                   style: TextStyle(
                     fontFamily: 'EB Garamond',
                     fontSize: 24.sp(context),
@@ -92,10 +96,10 @@ class EventLandingScreen extends StatelessWidget {
 
                 _buildButton(
                   context,
-                  '✨ Find My Photos',
+                  hasEvent ? '✨ Find My Photos' : '🔑 Enter Event',
                   Colors.white,
                   Colors.black,
-                  () => context.push('/face-scan')
+                  () => context.push(hasEvent ? '/face-scan' : '/guest-entry')
                 ),
                 SizedBox(height: 12.h(context)),
                 _buildButton(
@@ -103,7 +107,7 @@ class EventLandingScreen extends StatelessWidget {
                   '📷 Open Candid Lens',
                   Colors.transparent,
                   Colors.white,
-                  () => context.push('/viewfinder'),
+                  () => context.push(hasEvent ? '/viewfinder' : '/guest-entry'),
                   borderColor: Colors.white.withValues(alpha: 0.22)
                 ),
                 SizedBox(height: 52.h(context)),
