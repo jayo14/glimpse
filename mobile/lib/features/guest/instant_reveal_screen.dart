@@ -1,14 +1,43 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
 import '../shared/widgets/photo_card.dart';
+import 'providers/guest_provider.dart';
 
-class InstantRevealScreen extends StatelessWidget {
+class InstantRevealScreen extends ConsumerWidget {
   const InstantRevealScreen({super.key});
 
+  static const _fallbackPhotos = [
+    'https://images.unsplash.com/photo-1511795409834-ef04bbd61622?w=400',
+    'https://images.unsplash.com/photo-1519741497674-611481863552?w=400',
+    'https://images.unsplash.com/photo-1519225421980-715cb0215aed?w=400',
+  ];
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final gallery = ref.watch(galleryProvider).value;
+    final event = ref.watch(guestProvider).value;
+
+    final matchedUrls = gallery?.photos
+            .map((photo) => photo.url)
+            .whereType<String>()
+            .take(3)
+            .toList() ??
+        const <String>[];
+
+    final sources = List.generate(
+      3,
+      (i) => i < matchedUrls.length ? matchedUrls[i] : _fallbackPhotos[i],
+    );
+
+    final count = gallery?.count ?? 0;
+    final eventTitle = event?.title ?? 'this event';
+    final subtitle = count > 0
+        ? 'We found $count ${count == 1 ? 'photo' : 'photos'} of you from $eventTitle. Ready to dive in?'
+        : 'No matches yet. Photos taken after you registered will appear here automatically.';
+
     return Scaffold(
       backgroundColor: GlimpseColors.deepCharcoal,
       body: Stack(
@@ -30,30 +59,30 @@ class InstantRevealScreen extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // Scatter of PhotoCards
+                // Scatter of matched PhotoCards
                 SizedBox(
                   height: 380.h(context),
                   child: Stack(
                     alignment: Alignment.center,
-                    children: const [
+                    children: [
                       PhotoCard(
-                        src: 'https://images.unsplash.com/photo-1511795409834-ef04bbd61622?w=400',
-                        alt: 'Wedding Guest',
+                        src: sources[0],
+                        alt: 'Matched photo',
                         rotation: -8,
                       ),
                       Positioned(
                         top: 20,
                         child: PhotoCard(
-                          src: 'https://images.unsplash.com/photo-1519741497674-611481863552?w=400',
-                          alt: 'Couple',
+                          src: sources[1],
+                          alt: 'Matched photo',
                           rotation: 5,
                         ),
                       ),
                       Positioned(
                         top: 40,
                         child: PhotoCard(
-                          src: 'https://images.unsplash.com/photo-1519225421980-715cb0215aed?w=400',
-                          alt: 'Reception',
+                          src: sources[2],
+                          alt: 'Matched photo',
                           rotation: 2,
                         ),
                       ),
@@ -63,7 +92,7 @@ class InstantRevealScreen extends StatelessWidget {
                 SizedBox(height: 48.h(context)),
 
                 Text(
-                  'Your memories are ready.',
+                  count > 0 ? 'Your memories are ready.' : 'You\'re all set.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'EB Garamond',
@@ -75,7 +104,7 @@ class InstantRevealScreen extends StatelessWidget {
                 ),
                 SizedBox(height: 12.h(context)),
                 Text(
-                  'We found 18 photos of you from the Sarah & David Wedding. Ready to dive in?',
+                  subtitle,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: GlimpseColors.coolGray,

@@ -1,27 +1,33 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
+import 'models/gallery_models.dart';
+import 'providers/guest_provider.dart';
 import 'dart:async';
 
-class MatchingAnimationScreen extends StatefulWidget {
+class MatchingAnimationScreen extends ConsumerStatefulWidget {
   const MatchingAnimationScreen({super.key});
 
   @override
-  State<MatchingAnimationScreen> createState() => _MatchingAnimationScreenState();
+  ConsumerState<MatchingAnimationScreen> createState() => _MatchingAnimationScreenState();
 }
 
-class _MatchingAnimationScreenState extends State<MatchingAnimationScreen> with TickerProviderStateMixin {
+class _MatchingAnimationScreenState extends ConsumerState<MatchingAnimationScreen> with TickerProviderStateMixin {
   double _progress = 0;
   int _consoleIdx = 0;
   int _activeStep = 0;
   bool _done = false;
+  int _matchedCount = 0;
+  double _bestConfidence = 0;
+  late final Future<GalleryResponse?> _galleryFuture;
 
   final List<String> _consoleLines = [
     "Comparing vector coordinates with pgvector database...",
-    "Running cosine similarity search (1,240 embeddings)...",
-    "Filtering threshold: similarity > 0.87...",
-    "Clustering matched face vectors...",
+    "Running cosine similarity search...",
+    "Filtering threshold: cosine distance < 0.35...",
+    "Applying ambiguity margin across guests...",
     "Sorting results by confidence score...",
     "Hydrating photo metadata from event index...",
     "Preparing secure photo delivery...",
@@ -45,14 +51,37 @@ class _MatchingAnimationScreenState extends State<MatchingAnimationScreen> with 
     _pulseController2 = AnimationController(vsync: this, duration: const Duration(milliseconds: 3500))..repeat(reverse: true);
     _sweepController = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat(reverse: true);
 
+    _galleryFuture = _loadGallery();
     _startProgress();
     _startConsoleCycle();
+  }
+
+  Future<GalleryResponse?> _loadGallery() async {
+    final event = ref.read(guestProvider).value;
+    if (event == null) return null;
+
+    final gallery = await ref
+        .read(galleryProvider.notifier)
+        .load(event.eventId);
+
+    if (mounted && gallery != null) {
+      final best = gallery.photos.isEmpty
+          ? 0.0
+          : gallery.photos
+              .map((photo) => photo.confidence)
+              .reduce((a, b) => a > b ? a : b);
+      setState(() {
+        _matchedCount = gallery.count;
+        _bestConfidence = best * 100;
+      });
+    }
+    return gallery;
   }
 
   void _startProgress() {
     const duration = Duration(milliseconds: 4800);
     final startTime = DateTime.now();
-    Timer.periodic(const Duration(milliseconds: 16), (timer) {
+    Timer.periodic(const Duration(milliseconds: 16), (timer) async {
       final elapsed = DateTime.now().difference(startTime);
       final p = (elapsed.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
 
@@ -68,9 +97,17 @@ class _MatchingAnimationScreenState extends State<MatchingAnimationScreen> with 
         setState(() {
           _done = true;
         });
-        Future.delayed(const Duration(milliseconds: 900), () {
-          if (mounted) context.push('/instant-reveal');
-        });
+
+        // Wait for the recognition round-trip so the reveal shows real
+        // matches rather than an animation-only result.
+        try {
+          await _galleryFuture;
+        } catch (_) {
+          // The reveal screen handles empty/error states.
+        }
+
+        await Future.delayed(const Duration(milliseconds: 900));
+        if (mounted) context.push('/instant-reveal');
       }
     });
   }
@@ -180,7 +217,9 @@ class _MatchingAnimationScreenState extends State<MatchingAnimationScreen> with 
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 220),
                   child: Text(
-                    _done ? "18 matching photos found · confidence 94.2%" : _consoleLines[_consoleIdx],
+                    _done
+                        ? "$_matchedCount matching photos found · confidence ${_bestConfidence.toStringAsFixed(1)}%"
+                        : _consoleLines[_consoleIdx],
                     key: ValueKey(_done ? 'done' : _consoleIdx),
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.3),

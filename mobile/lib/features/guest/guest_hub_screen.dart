@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/colors.dart';
 import '../../core/utils/responsive.dart';
 import 'package:go_router/go_router.dart';
+import 'providers/guest_provider.dart';
 
-class GuestHubScreen extends StatefulWidget {
+class GuestHubScreen extends ConsumerStatefulWidget {
   const GuestHubScreen({super.key});
 
   @override
-  State<GuestHubScreen> createState() => _GuestHubScreenState();
+  ConsumerState<GuestHubScreen> createState() => _GuestHubScreenState();
 }
 
-class _GuestHubScreenState extends State<GuestHubScreen> with TickerProviderStateMixin {
+class _GuestHubScreenState extends ConsumerState<GuestHubScreen>
+    with TickerProviderStateMixin {
   void _showSettingsSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
@@ -144,6 +147,10 @@ class _GuestHubScreenState extends State<GuestHubScreen> with TickerProviderStat
 
   int _activeEvent = 1;
   late AnimationController _gridFadeController;
+  List<Map<String, dynamic>>? _remotePhotos;
+  String? _eventTitle;
+  String? _eventSubtitle;
+  bool _loading = true;
 
   final List<Map<String, dynamic>> _events = [
     {'title': 'Wedding Party', 'subtitle': 'Brighton, June 2025'},
@@ -167,6 +174,51 @@ class _GuestHubScreenState extends State<GuestHubScreen> with TickerProviderStat
       duration: const Duration(milliseconds: 1000),
       vsync: this,
     )..forward();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    final access = ref.read(guestProvider).value;
+    if (access == null) {
+      if (mounted) {
+        setState(() {
+          _remotePhotos = [];
+          _loading = false;
+        });
+      }
+      return;
+    }
+
+    setState(() {
+      _eventTitle = access.title;
+      _eventSubtitle = 'Event gallery';
+    });
+
+    try {
+      final gallery =
+          await ref.read(galleryProvider.notifier).load(access.eventId);
+      if (!mounted) return;
+      setState(() {
+        _remotePhotos = (gallery?.photos ?? [])
+            .where((photo) => photo.url != null)
+            .map((photo) => <String, dynamic>{
+                  'src': photo.url,
+                  'label': photo.roleType == 'PHOTOGRAPHER'
+                      ? 'Studio'
+                      : 'Candid match',
+                  'tall': false,
+                })
+            .toList();
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _remotePhotos = [];
+          _loading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -174,6 +226,9 @@ class _GuestHubScreenState extends State<GuestHubScreen> with TickerProviderStat
     _gridFadeController.dispose();
     super.dispose();
   }
+
+  List<Map<String, dynamic>> get _displayPhotos =>
+      _remotePhotos ?? _photos;
 
 
 
@@ -215,7 +270,7 @@ class _GuestHubScreenState extends State<GuestHubScreen> with TickerProviderStat
           Padding(
             padding: EdgeInsets.fromLTRB(24.w(context), 12.h(context), 24.w(context), 0),
             child: GestureDetector(
-              onTap: () => context.go('/guest-hub'),
+              onTap: () => context.push('/face-scan'),
               child: Container(
                 width: double.infinity,
                 padding: EdgeInsets.symmetric(vertical: 14.h(context)),
@@ -238,26 +293,46 @@ class _GuestHubScreenState extends State<GuestHubScreen> with TickerProviderStat
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text('YOUR PHOTOS', style: TextStyle(color: GlimpseColors.coolGray, fontSize: 11.sp(context), letterSpacing: 0.12 * 11, fontWeight: FontWeight.w500)),
-                Text('See all →', style: TextStyle(color: GlimpseColors.coolGray, fontSize: 11.sp(context))),
+                Text(
+                  _loading ? 'Syncing…' : '${_displayPhotos.length} matched',
+                  style: TextStyle(color: GlimpseColors.coolGray, fontSize: 11.sp(context)),
+                ),
               ],
             ),
           ),
 
           Expanded(
-            child: GridView.builder(
-              padding: EdgeInsets.symmetric(horizontal: 16.w(context)),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
-                childAspectRatio: 0.75,
-              ),
-              itemCount: _photos.length,
-              itemBuilder: (context, index) {
-                final photo = _photos[index];
-                return _buildAnimatedPhotoTile(photo, index);
-              },
-            ),
+            child: _loading
+                ? const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  )
+                : _displayPhotos.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No matched photos yet.\nNew photos will appear here automatically.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: GlimpseColors.coolGray,
+                            fontSize: 13.sp(context),
+                            height: 1.6,
+                          ),
+                        ),
+                      )
+                    : GridView.builder(
+                        padding: EdgeInsets.symmetric(horizontal: 16.w(context)),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 8,
+                          mainAxisSpacing: 8,
+                          childAspectRatio: 0.75,
+                        ),
+                        itemCount: _displayPhotos.length,
+                        itemBuilder: (context, index) {
+                          final photo = _displayPhotos[index];
+                          return _buildAnimatedPhotoTile(photo, index);
+                        },
+                      ),
           ),
         ],
       ),
@@ -334,8 +409,8 @@ class _GuestHubScreenState extends State<GuestHubScreen> with TickerProviderStat
                       ],
                     ),
                     SizedBox(height: 10.h(context)),
-                    Text(ev['title'], style: TextStyle(fontFamily: 'EB Garamond', fontSize: 22.sp(context), color: Colors.white, height: 1.1)),
-                    Text(ev['subtitle'], style: TextStyle(color: GlimpseColors.coolGray, fontSize: 11.sp(context))),
+                    Text(_eventTitle ?? ev['title'], style: TextStyle(fontFamily: 'EB Garamond', fontSize: 22.sp(context), color: Colors.white, height: 1.1)),
+                    Text(_eventSubtitle ?? ev['subtitle'], style: TextStyle(color: GlimpseColors.coolGray, fontSize: 11.sp(context))),
                   ],
                 ),
               ),
