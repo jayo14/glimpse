@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
 import 'package:go_router/go_router.dart';
@@ -33,6 +34,9 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
   void _handleOption(int i) {
     setState(() => _selectedIdx = i);
     if (i == 3) {
+      final event = ref.read(guestProvider).value;
+      final link = 'https://glimpse.app/g/${event?.eventId ?? ''}';
+      Clipboard.setData(ClipboardData(text: link));
       setState(() => _copied = true);
       Future.delayed(const Duration(seconds: 2), () {
         if (mounted) setState(() => _copied = false);
@@ -250,8 +254,12 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
           final isSel = _selectedIdx == i;
           return GestureDetector(
             onTap: () {
-              if (i == 0) {
+              if (i == 0 || i == 1 || i == 4) {
                 _shareGallery();
+                _handleOption(i);
+              } else if (i == 2) {
+                _downloadAll();
+                _handleOption(i);
               } else {
                 _handleOption(i);
               }
